@@ -1,0 +1,2228 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sorteo Pro — Ruleta Interactiva</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Outfit -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@600;700;800;900&display=swap" rel="stylesheet">
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <style>
+    /* Variables dinámicas controladas por el Tema activo */
+    :root {
+      --bg-gradient: linear-gradient(135deg, #0b1530 0%, #0f2942 50%, #064e3b 100%);
+      --card-bg: rgba(255, 255, 255, 0.08);
+      --card-border: rgba(255, 255, 255, 0.16);
+      --text-primary: #f8fafc;
+      --text-muted: #cbd5e1;
+      --accent: #f59e0b;
+      --accent-hover: #d97706;
+      --accent-text: #0f172a;
+      --secondary: #10b981;
+      --wheel-pointer: #fbbf24;
+      --badge-bg: rgba(245, 158, 11, 0.18);
+      --badge-text: #fcd34d;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg-gradient);
+      color: var(--text-primary);
+      min-height: 100vh;
+      overflow-x: hidden;
+      transition: background 0.6s ease, color 0.3s ease;
+    }
+
+    h1, h2, h3, .font-display {
+      font-family: 'Outfit', sans-serif;
+    }
+
+    .glass-card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.28);
+    }
+
+    .btn-accent {
+      background: var(--accent);
+      color: var(--accent-text);
+      transition: all 0.2s ease;
+    }
+    .btn-accent:hover:not(:disabled) {
+      background: var(--accent-hover);
+      transform: translateY(-1px);
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
+    }
+    .btn-accent:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .theme-badge {
+      background: var(--badge-bg);
+      color: var(--badge-text);
+      border: 1px solid var(--card-border);
+    }
+
+    /* Animaciones */
+    @keyframes popIn {
+      0% { transform: scale(0.4) rotate(-10deg); opacity: 0; }
+      70% { transform: scale(1.12) rotate(3deg); opacity: 1; }
+      100% { transform: scale(1) rotate(0deg); opacity: 1; }
+    }
+    .animate-pop-in {
+      animation: popIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px) rotate(0deg); opacity: 0.16; }
+      50% { transform: translateY(-18px) rotate(12deg); opacity: 0.3; }
+    }
+    .floating-deco {
+      position: fixed;
+      pointer-events: none;
+      z-index: 0;
+      animation: floatSlow 7s ease-in-out infinite;
+    }
+
+    @keyframes confettiFall {
+      0% { transform: translateY(-20vh) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(110vh) rotate(720deg); opacity: 0; }
+    }
+    .confetti-piece {
+      position: fixed;
+      top: 0;
+      width: 10px;
+      height: 14px;
+      z-index: 9999;
+      pointer-events: none;
+      animation: confettiFall linear forwards;
+    }
+
+    /* Scrollbar estilizada */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: rgba(0, 0, 0, 0.15); }
+    ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.25); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.4); }
+
+    /* Contenedor de ruleta responsivo */
+    .wheel-wrapper {
+      position: relative;
+      width: 100%;
+      max-width: 380px;
+      aspect-ratio: 1 / 1;
+      margin: 0 auto;
+    }
+    .wheel-wrapper-lg {
+      max-width: 440px;
+    }
+    .wheel-pointer {
+      position: absolute;
+      top: -14px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 0;
+      height: 0;
+      border-left: 16px solid transparent;
+      border-right: 16px solid transparent;
+      border-top: 32px solid var(--wheel-pointer);
+      filter: drop-shadow(0 4px 8px rgba(0,0,0,0.45));
+      z-index: 20;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-amber-400 selection:text-slate-900">
+
+  <!-- Decoraciones flotantes del tema -->
+  <div id="themeDecorations" aria-hidden="true"></div>
+
+  <!-- Contenedor principal -->
+  <div class="relative z-10 min-h-screen flex flex-col">
+
+    <!-- BARRA SUPERIOR: Estado de Firebase Cloud + Botón Admin + Sonido -->
+    <header class="w-full px-4 py-3 border-b border-white/10 backdrop-blur-md bg-black/20 sticky top-0 z-40">
+      <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+        <!-- Logo y Nombre -->
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl flex items-center justify-center text-xl shadow-lg" style="background: var(--accent); color: var(--accent-text);">
+            <span id="headerThemeIcon">🏆</span>
+          </div>
+          <div>
+            <h1 class="font-display font-extrabold text-lg sm:text-xl leading-none tracking-tight">Sorteo Pro</h1>
+            <p class="text-[11px] opacity-75 mt-0.5" id="headerThemeLabel">Perfil: Clásico / Gala</p>
+          </div>
+        </div>
+
+        <!-- Estado de la nube (Firebase Cloud) -->
+        <div id="cloudStatusBadge" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-200 border border-amber-400/30 shadow-sm">
+          <span class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse" id="cloudStatusDot"></span>
+          <span id="cloudStatusText">Modo Local (Sin conexión a la nube - configura Firebase)</span>
+        </div>
+
+        <!-- Controles derechos -->
+        <div class="flex items-center gap-2">
+          <button id="toggleSoundBtn" type="button" title="Activar/Desactivar sonido" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-semibold flex items-center gap-1.5 transition">
+            <i id="soundIcon" class="fa-solid fa-volume-high"></i>
+            <span class="hidden sm:inline">Sonido</span>
+          </button>
+          <button id="openAdminBtn" type="button" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-bold flex items-center gap-2 transition">
+            <i class="fa-solid fa-shield-halved"></i>
+            <span>Admin</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- CONTENIDO PRINCIPAL -->
+    <main class="flex-1 w-full max-w-6xl mx-auto px-4 py-6 sm:py-8">
+
+      <!-- VISTA 1: INGRESO DE PARTICIPANTE -->
+      <section id="loginView" class="max-w-xl mx-auto mt-4 sm:mt-10">
+        <div class="glass-card rounded-3xl p-6 sm:p-8 text-center">
+          <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider mb-4 theme-badge">
+            <span id="loginBadgeEmoji">✨</span>
+            <span>Rango actual: 1 al <span id="loginRangeDisplay">60</span></span>
+          </div>
+
+          <h2 class="font-display text-3xl sm:text-4xl font-extrabold mb-3">¡Hora de girar la ruleta!</h2>
+          <p class="text-sm sm:text-base opacity-80 mb-6">
+            Ingresa con tu usuario registrado para girar <strong id="loginPerUserCountA">5</strong> veces y obtener tus <strong id="loginPerUserCountB">5</strong> números exclusivos. Ningún otro participante podrá tener tus números.
+          </p>
+
+          <!-- Selector rápido o búsqueda -->
+          <div class="space-y-4 text-left">
+            <div>
+              <label for="participantSelect" class="block text-xs font-semibold uppercase tracking-wide opacity-80 mb-1.5">Selecciona tu nombre de la lista</label>
+              <select id="participantSelect" class="w-full px-4 py-3.5 rounded-2xl bg-black/30 border border-white/20 text-white focus:outline-none focus:ring-2 focus:ring-amber-400">
+                <option value="">-- Elige tu usuario --</option>
+              </select>
+            </div>
+
+            <div class="relative flex items-center py-1">
+              <div class="flex-grow border-t border-white/15"></div>
+              <span class="flex-shrink mx-3 text-[11px] uppercase tracking-widest opacity-60">o escríbelo</span>
+              <div class="flex-grow border-t border-white/15"></div>
+            </div>
+
+            <div>
+              <label for="participantInput" class="block text-xs font-semibold uppercase tracking-wide opacity-80 mb-1.5">Escribe tu nombre / usuario</label>
+              <input id="participantInput" type="text" placeholder="Ej: Carlos Méndez" class="w-full px-4 py-3.5 rounded-2xl bg-black/30 border border-white/20 text-white placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-amber-400" />
+            </div>
+
+            <button id="enterParticipantBtn" type="button" class="w-full btn-accent font-display font-extrabold text-base py-4 rounded-2xl shadow-xl flex items-center justify-center gap-2 mt-2">
+              <i class="fa-solid fa-right-to-bracket"></i>
+              <span>Entrar al Sorteo</span>
+            </button>
+          </div>
+
+          <div class="mt-6 pt-5 border-t border-white/10 flex items-center justify-between text-xs opacity-75">
+            <span><i class="fa-solid fa-users mr-1"></i> <span id="loginStatsUsers">0</span> participantes</span>
+            <span><i class="fa-solid fa-circle-check mr-1 text-emerald-400"></i> <span id="loginStatsReady">0</span> listos</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- VISTA 2: SALA DEL PARTICIPANTE (RULETA 5 GIROS) -->
+      <section id="participantView" class="hidden space-y-6">
+        <!-- Encabezado de usuario -->
+        <div class="glass-card rounded-3xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
+          <div class="flex items-center gap-3">
+            <div class="w-12 h-12 rounded-2xl flex items-center justify-center font-display font-black text-xl shadow-md" style="background: var(--accent); color: var(--accent-text);" id="userAvatarInitial">
+              U
+            </div>
+            <div>
+              <p class="text-xs uppercase tracking-wider opacity-70">Participante</p>
+              <h2 class="font-display font-bold text-xl leading-tight" id="currentUserName">Usuario</h2>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-3">
+            <div class="px-4 py-2 rounded-2xl bg-black/25 border border-white/15 text-center">
+              <p class="text-[10px] uppercase tracking-wider opacity-70">Tus Números</p>
+              <p class="font-display font-extrabold text-lg"><span id="userNumbersCount">0</span> / <span id="userNumbersMax">5</span></p>
+            </div>
+            <button id="logoutParticipantBtn" type="button" class="px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-semibold transition">
+              <i class="fa-solid fa-arrow-left mr-1"></i> Salir
+            </button>
+          </div>
+        </div>
+
+        <!-- Grid: Ruleta + Mis 5 Números -->
+        <div id="participantMainGrid" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <!-- Botón compacto tipo menú hamburguesa (visible solo cuando ya completó sus números) -->
+          <div id="userWheelToggleBar" class="hidden lg:col-span-12">
+            <button id="toggleUserWheelBtn" type="button" class="w-full glass-card rounded-2xl px-4 py-3 flex items-center justify-between text-xs sm:text-sm font-bold hover:bg-white/10 transition border border-white/15">
+              <span class="flex items-center gap-2.5">
+                <i class="fa-solid fa-bars text-amber-400"></i>
+                <span id="toggleUserWheelLabel">Mostrar ruleta</span>
+              </span>
+              <i id="toggleUserWheelChevron" class="fa-solid fa-chevron-down opacity-75 transition-transform"></i>
+            </button>
+          </div>
+
+          <!-- Columna Ruleta -->
+          <div id="userWheelColumn" class="lg:col-span-7 glass-card rounded-3xl p-6 text-center">
+            <div class="flex items-center justify-between mb-4">
+              <span class="theme-badge px-3 py-1 rounded-full text-xs font-bold">
+                <i class="fa-solid fa-dharmachakra mr-1"></i> Ruleta del 1 al <span id="userWheelMaxNum">60</span>
+              </span>
+              <span id="userSpinStatus" class="text-xs font-semibold opacity-80">Lista para girar</span>
+            </div>
+
+            <!-- Aviso dinámico de corrección antiduplicados -->
+            <div id="duplicateWarningBanner" class="hidden mb-4 px-4 py-2.5 rounded-2xl bg-amber-500/20 border border-amber-400/50 text-amber-200 text-xs sm:text-sm font-bold animate-pulse">
+              <i class="fa-solid fa-rotate mr-1"></i> <span id="duplicateWarningText">¡Número repetido! Girando automáticamente...</span>
+            </div>
+
+            <div class="wheel-wrapper my-4">
+              <div class="wheel-pointer"></div>
+              <canvas id="userWheelCanvas" class="w-full h-full rounded-full shadow-2xl border-4 border-white/20"></canvas>
+            </div>
+
+            <div class="mt-6 flex flex-col items-center gap-3">
+              <button id="userSpinBtn" type="button" class="btn-accent font-display font-extrabold text-lg px-10 py-4 rounded-2xl shadow-xl flex items-center gap-2.5">
+                <i class="fa-solid fa-play"></i>
+                <span id="userSpinBtnText">Girar Ruleta</span>
+              </button>
+              <p class="text-xs opacity-70" id="userSpinHint">Cada número obtenido queda bloqueado exclusivamente para ti.</p>
+            </div>
+          </div>
+
+          <!-- Columna Mis Números Bloqueados -->
+          <div id="userTicketColumn" class="lg:col-span-5 glass-card rounded-3xl p-6">
+            <h3 class="font-display font-bold text-xl mb-1 flex items-center gap-2">
+              <i class="fa-solid fa-ticket text-amber-400"></i>
+              <span>Tus <span id="userTicketTitleCount">5</span> Números Exclusivos</span>
+            </h3>
+            <p class="text-xs opacity-75 mb-5">Al completar los <span id="userTicketDescCount">5</span>, tu boleto quedará permanentemente bloqueado.</p>
+
+            <!-- Esferas de los números -->
+            <div id="userSlotsContainer" class="grid grid-cols-5 gap-2.5 sm:gap-3 mb-6">
+              <!-- Se renderizan dinámicamente -->
+            </div>
+
+            <!-- Estado completado / Descarga de boleto -->
+            <div id="userCompletedCard" class="hidden rounded-2xl p-5 bg-emerald-500/15 border border-emerald-400/40 text-center space-y-3">
+              <div class="w-12 h-12 rounded-full bg-emerald-500/25 text-emerald-300 mx-auto flex items-center justify-center text-2xl">
+                <i class="fa-solid fa-lock"></i>
+              </div>
+              <h4 class="font-display font-bold text-lg text-emerald-200">¡Boleto Completo y Bloqueado!</h4>
+              <p class="text-xs opacity-85">Ya tienes tus <span id="userDoneCount">5</span> números exclusivos asignados. ¡Mucha suerte en el sorteo oficial!</p>
+              <button id="downloadTicketBtn" type="button" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold text-sm transition flex items-center justify-center gap-2 shadow-lg">
+                <i class="fa-solid fa-download"></i> Descargar Boleto (PNG)
+              </button>
+            </div>
+
+            <!-- Info rápida del sorteo -->
+            <div class="mt-5 pt-5 border-t border-white/10 space-y-2 text-xs opacity-80">
+              <div class="flex justify-between">
+                <span>Números libres en total:</span>
+                <strong id="userFreeNumbersCount">60</strong>
+              </div>
+              <div class="flex justify-between">
+                <span>Regla antiduplicados:</span>
+                <strong class="text-emerald-300"><i class="fa-solid fa-shield-check"></i> Activa</strong>
+              </div>
+              <div class="pt-2 flex flex-wrap gap-2 text-[10px]">
+                <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 font-semibold">● Verde: Disponible</span>
+                <span class="px-2 py-0.5 rounded-full bg-amber-400/25 text-amber-200 border border-amber-300/50 font-semibold">★ Dorado: Ganador</span>
+                <span class="px-2 py-0.5 rounded-full bg-rose-500/25 text-rose-300 border border-rose-400/40 font-semibold">✕ Rojo: Descartado</span>
+              </div>
+            </div>
+
+            <!-- Lista en tiempo real de números ya salidos (Ganadores y Descartados) -->
+            <div class="mt-6 pt-5 border-t border-white/10">
+              <div class="flex items-center justify-between mb-3">
+                <h4 class="font-display font-bold text-sm flex items-center gap-2">
+                  <i class="fa-solid fa-tower-broadcast text-emerald-400 animate-pulse"></i>
+                  <span>Resultados en Vivo</span>
+                </h4>
+                <span class="text-[11px] opacity-70"><span id="userDrawnCountBadge">0</span> salidos</span>
+              </div>
+              <div id="userRaffleHistoryList" class="space-y-2 max-h-[260px] overflow-y-auto pr-1">
+                <p class="text-xs opacity-60 text-center py-4">Aún no han salido números en el sorteo oficial.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VISTA 3: PANEL DE ADMINISTRACIÓN -->
+      <section id="adminView" class="hidden space-y-6">
+        <!-- Header del Admin -->
+        <div class="glass-card rounded-3xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
+          <div class="flex items-center gap-3">
+            <div class="w-12 h-12 rounded-2xl bg-amber-400 text-slate-950 flex items-center justify-center text-xl font-bold shadow-lg">
+              <i class="fa-solid fa-crown"></i>
+            </div>
+            <div>
+              <h2 class="font-display font-extrabold text-xl">Portal de Administración</h2>
+              <p class="text-xs opacity-75">Control total del sorteo, participantes, temas y nube</p>
+            </div>
+          </div>
+          <button id="exitAdminBtn" type="button" class="px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-bold transition">
+            <i class="fa-solid fa-arrow-left mr-1"></i> Volver a la vista pública
+          </button>
+        </div>
+
+        <!-- Pestañas del Admin -->
+        <div class="flex flex-wrap gap-2">
+          <button data-admin-tab="monitor" class="admin-tab-btn px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition btn-accent">
+            <i class="fa-solid fa-users mr-1.5"></i> Participantes y Progreso
+          </button>
+          <button data-admin-tab="raffle" class="admin-tab-btn px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition bg-white/10 hover:bg-white/20 border border-white/15">
+            <i class="fa-solid fa-trophy mr-1.5"></i> Ruleta Sorteo Final
+          </button>
+          <button data-admin-tab="themes" class="admin-tab-btn px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition bg-white/10 hover:bg-white/20 border border-white/15">
+            <i class="fa-solid fa-palette mr-1.5"></i> Temas Visuales
+          </button>
+          <button data-admin-tab="settings" class="admin-tab-btn px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition bg-white/10 hover:bg-white/20 border border-white/15">
+            <i class="fa-solid fa-sliders mr-1.5"></i> Reseteos y Configuración
+          </button>
+        </div>
+
+        <!-- TAB 1: PARTICIPANTES Y MONITOR DE PROGRESO -->
+        <div id="adminTabMonitor" class="admin-tab-content space-y-6">
+          <!-- KPIs -->
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="glass-card rounded-2xl p-4">
+              <p class="text-[11px] uppercase tracking-wider opacity-75">Total Participantes</p>
+              <p class="font-display font-extrabold text-3xl mt-1" id="kpiTotalUsers">0</p>
+            </div>
+            <div class="glass-card rounded-2xl p-4">
+              <p class="text-[11px] uppercase tracking-wider text-emerald-300">Completos (<span id="kpiReadyTarget">5/5</span>)</p>
+              <p class="font-display font-extrabold text-3xl mt-1 text-emerald-300" id="kpiReadyUsers">0</p>
+            </div>
+            <div class="glass-card rounded-2xl p-4">
+              <p class="text-[11px] uppercase tracking-wider text-amber-300">En Progreso</p>
+              <p class="font-display font-extrabold text-3xl mt-1 text-amber-300" id="kpiPartialUsers">0</p>
+            </div>
+            <div class="glass-card rounded-2xl p-4">
+              <p class="text-[11px] uppercase tracking-wider text-rose-300">Faltan por Girar</p>
+              <p class="font-display font-extrabold text-3xl mt-1 text-rose-300" id="kpiPendingUsers">0</p>
+            </div>
+          </div>
+
+          <!-- Detalle con nombres de quiénes faltan por girar -->
+          <div id="missingUsersDetailCard" class="glass-card rounded-2xl p-5 space-y-3 border border-amber-400/25">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="font-display font-bold text-base flex items-center gap-2">
+                <i class="fa-solid fa-user-clock text-amber-400"></i>
+                <span>Detalle: ¿Quiénes faltan por girar?</span>
+              </h3>
+              <span id="missingUsersSummaryBadge" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/30">
+                Calculando...
+              </span>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div class="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-400/25 space-y-2">
+                <p class="text-xs font-bold text-rose-200 flex items-center gap-1.5">
+                  <i class="fa-solid fa-circle-xmark"></i> Sin girar aún (<span id="pendingNamesCount">0</span>)
+                </p>
+                <div id="pendingNamesList" class="flex flex-wrap gap-1.5">
+                  <span class="text-xs opacity-60">Ninguno</span>
+                </div>
+              </div>
+              <div class="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-400/25 space-y-2">
+                <p class="text-xs font-bold text-amber-200 flex items-center gap-1.5">
+                  <i class="fa-solid fa-spinner"></i> En progreso / Incompletos (<span id="partialNamesCount">0</span>)
+                </p>
+                <div id="partialNamesList" class="flex flex-wrap gap-1.5">
+                  <span class="text-xs opacity-60">Ninguno</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Barra de progreso global -->
+          <div class="glass-card rounded-2xl p-5">
+            <div class="flex justify-between text-xs font-bold mb-2">
+              <span>Progreso general de participantes listos</span>
+              <span id="globalProgressPct">0%</span>
+            </div>
+            <div class="w-full h-3.5 rounded-full bg-black/30 overflow-hidden border border-white/10">
+              <div id="globalProgressBar" class="h-full transition-all duration-500 rounded-full" style="width: 0%; background: var(--accent);"></div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- Agregar usuarios -->
+            <div class="lg:col-span-4 glass-card rounded-3xl p-5 space-y-4">
+              <h3 class="font-display font-bold text-lg"><i class="fa-solid fa-user-plus mr-1.5 text-amber-400"></i> Agregar Participantes</h3>
+              <div>
+                <label class="block text-xs opacity-75 mb-1.5">Uno por línea (individual o en lote)</label>
+                <textarea id="bulkUsersInput" rows="5" placeholder="María López&#10;Juan Pérez&#10;Ana García" class="w-full px-3.5 py-3 rounded-2xl bg-black/30 border border-white/20 text-sm text-white placeholder-white/35 focus:outline-none focus:ring-2 focus:ring-amber-400"></textarea>
+              </div>
+              <button id="addUsersBtn" type="button" class="w-full btn-accent font-bold py-3 rounded-2xl text-sm flex items-center justify-center gap-2">
+                <i class="fa-solid fa-plus"></i> Agregar a la lista
+              </button>
+              <button id="exportReportBtn" type="button" class="w-full py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold transition flex items-center justify-center gap-2">
+                <i class="fa-solid fa-file-csv"></i> Exportar Reporte (CSV)
+              </button>
+            </div>
+
+            <!-- Lista de participantes -->
+            <div class="lg:col-span-8 glass-card rounded-3xl p-5">
+              <div class="flex items-center justify-between mb-4">
+                <h3 class="font-display font-bold text-lg"><i class="fa-solid fa-list-check mr-1.5 text-emerald-400"></i> Estado de Participantes</h3>
+                <span class="text-xs opacity-70">Rango: 1 al <span id="adminListRange">60</span></span>
+              </div>
+              <div id="adminUsersList" class="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
+                <!-- Renderizado dinámico -->
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: RULETA DEL SORTEO FINAL (ADMIN) -->
+        <div id="adminTabRaffle" class="admin-tab-content hidden space-y-6">
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <!-- Ruleta Oficial -->
+            <div class="lg:col-span-7 glass-card rounded-3xl p-6 text-center">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <span class="theme-badge px-3 py-1 rounded-full text-xs font-bold">
+                  <i class="fa-solid fa-star mr-1"></i> Ruleta Oficial (1 - <span id="adminWheelMaxNum">60</span>)
+                </span>
+                <span class="text-xs opacity-80">Disponibles: <strong id="adminAvailableNumbersCount">60</strong></span>
+              </div>
+
+              <!-- Selector de Lógica en Tiempo Real -->
+              <div class="mb-4 p-3 rounded-2xl bg-black/25 border border-white/15 space-y-2.5">
+                <p class="text-[11px] uppercase tracking-wider opacity-70 font-semibold">Lógica del Sorteo (en tiempo real)</p>
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  <button type="button" data-mode="1w1d" class="raffle-mode-btn px-2.5 py-2 rounded-xl text-[11px] font-bold border transition">
+                    1G / 1D (Clásico)
+                  </button>
+                  <button type="button" data-mode="1w2d" class="raffle-mode-btn px-2.5 py-2 rounded-xl text-[11px] font-bold border transition">
+                    1G / 2D (Suspenso)
+                  </button>
+                  <button type="button" data-mode="1w3d" class="raffle-mode-btn px-2.5 py-2 rounded-xl text-[11px] font-bold border transition">
+                    1G / 3D (Difícil)
+                  </button>
+                  <button type="button" data-mode="allw" class="raffle-mode-btn px-2.5 py-2 rounded-xl text-[11px] font-bold border transition">
+                    Solo Ganadores
+                  </button>
+                  <button type="button" data-mode="3d1w" class="raffle-mode-btn px-2.5 py-2 rounded-xl text-[11px] font-bold border transition col-span-2 sm:col-span-2">
+                    Eliminación (3 Descartados → 1 Ganador)
+                  </button>
+                </div>
+                <p id="raffleModeHint" class="text-[11px] opacity-70 italic"></p>
+              </div>
+
+              <!-- Control Manual del Próximo Giro -->
+              <div class="mb-4 p-3 rounded-2xl bg-black/25 border border-white/15 space-y-2">
+                <p class="text-[11px] uppercase tracking-wider opacity-70 font-semibold">Anular lógica para el próximo giro (Manual)</p>
+                <div class="grid grid-cols-3 gap-2">
+                  <button type="button" data-override="auto" class="manual-override-btn px-2 py-2 rounded-xl text-xs font-bold border transition">
+                    Auto (Lógica)
+                  </button>
+                  <button type="button" data-override="winner" class="manual-override-btn px-2 py-2 rounded-xl text-xs font-bold border transition">
+                    🏆 Ganador
+                  </button>
+                  <button type="button" data-override="discard" class="manual-override-btn px-2 py-2 rounded-xl text-xs font-bold border transition">
+                    ❌ Descartado
+                  </button>
+                </div>
+              </div>
+
+              <!-- Indicador claro de qué toca en el próximo giro -->
+              <div id="nextTurnIndicator" class="mb-4 py-3 px-4 rounded-2xl font-display font-extrabold text-sm sm:text-base border">
+                Próximo giro: 🏆 NÚMERO GANADOR
+              </div>
+
+              <!-- Alerta de bloqueo si faltan participantes por completar sus 5 números -->
+              <div id="adminRaffleLockBanner" class="hidden mb-4 p-3.5 rounded-2xl bg-rose-500/20 border border-rose-400/50 text-rose-100 text-xs sm:text-sm font-bold flex items-center justify-center gap-2">
+                <i class="fa-solid fa-lock text-rose-300"></i>
+                <span id="adminRaffleLockText">El sorteo está bloqueado hasta que todos los participantes tengan sus 5 números.</span>
+              </div>
+
+              <div class="wheel-wrapper wheel-wrapper-lg my-3">
+                <div class="wheel-pointer"></div>
+                <canvas id="adminWheelCanvas" class="w-full h-full rounded-full shadow-2xl border-4 border-white/25"></canvas>
+              </div>
+
+              <button id="adminSpinBtn" type="button" class="mt-5 btn-accent font-display font-extrabold text-lg px-10 py-4 rounded-2xl shadow-xl inline-flex items-center gap-2.5">
+                <i class="fa-solid fa-play"></i>
+                <span>Girar Ruleta Oficial</span>
+              </button>
+            </div>
+
+            <!-- Repertorio / Historial Bloqueado -->
+            <div class="lg:col-span-5 glass-card rounded-3xl p-6 space-y-4">
+              <div class="flex items-center justify-between">
+                <h3 class="font-display font-bold text-lg"><i class="fa-solid fa-clock-rotate-left mr-1.5 text-amber-400"></i> Repertorio Bloqueado</h3>
+                <span class="text-xs opacity-70"><span id="drawnCountBadge">0</span> salidos</span>
+              </div>
+              <p class="text-xs opacity-75">Todos los números que salen aquí (ganadores o descartados) quedan bloqueados y <strong>no volverán a salir</strong>.</p>
+
+              <div id="raffleHistoryList" class="space-y-2 max-h-[420px] overflow-y-auto pr-1">
+                <p class="text-xs opacity-60 text-center py-8">Aún no se ha girado la ruleta oficial.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: TEMAS / PERFILES VISUALES -->
+        <div id="adminTabThemes" class="admin-tab-content hidden">
+          <div class="glass-card rounded-3xl p-6">
+            <h3 class="font-display font-bold text-xl mb-1"><i class="fa-solid fa-wand-magic-sparkles mr-2 text-amber-400"></i> Perfiles Visuales de la App</h3>
+            <p class="text-xs opacity-75 mb-6">Solo el Admin puede cambiar el perfil. Se aplica en tiempo real a todos los usuarios conectados.</p>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" id="themesGrid">
+              <!-- Renderizado dinámico -->
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 4: RESETEOS, SEGURIDAD Y FIREBASE -->
+        <div id="adminTabSettings" class="admin-tab-content hidden grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <!-- Las 3 opciones de reseteo -->
+          <div class="glass-card rounded-3xl p-6 space-y-5">
+            <h3 class="font-display font-bold text-xl"><i class="fa-solid fa-rotate-right mr-2 text-amber-400"></i> Opciones de Reseteo</h3>
+
+            <!-- 1. Configurar rango de números -->
+            <div class="p-4 rounded-2xl bg-black/25 border border-white/15 space-y-3">
+              <div>
+                <h4 class="font-bold text-sm">1. Configurar rango de números disponibles</h4>
+                <p class="text-xs opacity-70">Define cuántos números tendrá el sorteo (por defecto 60, de 10 a 200).</p>
+              </div>
+              <div class="flex gap-2">
+                <input id="maxNumbersInput" type="number" min="10" max="200" value="60" class="w-28 px-3 py-2 rounded-xl bg-black/40 border border-white/20 text-white font-bold text-center focus:outline-none focus:ring-2 focus:ring-amber-400" />
+                <button id="applyMaxNumbersBtn" type="button" class="flex-1 btn-accent font-bold text-xs py-2.5 rounded-xl">
+                  Aplicar Rango
+                </button>
+              </div>
+            </div>
+
+            <!-- 1b. Configurar cantidad de números por usuario -->
+            <div class="p-4 rounded-2xl bg-black/25 border border-white/15 space-y-3">
+              <div>
+                <h4 class="font-bold text-sm">1b. Números por participante</h4>
+                <p class="text-xs opacity-70">Elige cuántos números exclusivos debe girar cada usuario (de 1 a 15).</p>
+              </div>
+              <div class="flex gap-2">
+                <input id="numbersPerUserInput" type="number" min="1" max="15" value="5" class="w-28 px-3 py-2 rounded-xl bg-black/40 border border-white/20 text-white font-bold text-center focus:outline-none focus:ring-2 focus:ring-amber-400" />
+                <button id="applyNumbersPerUserBtn" type="button" class="flex-1 btn-accent font-bold text-xs py-2.5 rounded-xl">
+                  Aplicar Cantidad
+                </button>
+              </div>
+            </div>
+
+            <!-- 2. Resetear usuarios -->
+            <div class="p-4 rounded-2xl bg-rose-500/10 border border-rose-400/30 flex items-center justify-between gap-3">
+              <div>
+                <h4 class="font-bold text-sm text-rose-200">2. Resetear usuarios</h4>
+                <p class="text-xs opacity-75">Borra todos los participantes y sus 5 números asignados.</p>
+              </div>
+              <button id="resetUsersBtn" type="button" class="px-4 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold whitespace-nowrap transition">
+                Resetear
+              </button>
+            </div>
+
+            <!-- 3. Resetear números aparecidos -->
+            <div class="p-4 rounded-2xl bg-amber-500/10 border border-amber-400/30 flex items-center justify-between gap-3">
+              <div>
+                <h4 class="font-bold text-sm text-amber-200">3. Resetear números aparecidos (sorteo)</h4>
+                <p class="text-xs opacity-75">Limpia ganadores y descartados de la ruleta admin sin borrar usuarios.</p>
+              </div>
+              <button id="resetHistoryBtn" type="button" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold whitespace-nowrap transition">
+                Limpiar
+              </button>
+            </div>
+          </div>
+
+          <!-- Contraseña + Estado de Firebase -->
+          <div class="space-y-6">
+            <div class="glass-card rounded-3xl p-6 space-y-4">
+              <h3 class="font-display font-bold text-xl"><i class="fa-solid fa-key mr-2 text-amber-400"></i> Cambiar Contraseña Admin</h3>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input id="newAdminPassInput" type="password" placeholder="Nueva contraseña" class="px-3.5 py-2.5 rounded-xl bg-black/30 border border-white/20 text-sm text-white focus:outline-none focus:ring-2 focus:ring-amber-400" />
+                <input id="confirmAdminPassInput" type="password" placeholder="Confirmar contraseña" class="px-3.5 py-2.5 rounded-xl bg-black/30 border border-white/20 text-sm text-white focus:outline-none focus:ring-2 focus:ring-amber-400" />
+              </div>
+              <button id="changeAdminPassBtn" type="button" class="w-full btn-accent font-bold text-sm py-2.5 rounded-xl">
+                Guardar Nueva Contraseña
+              </button>
+            </div>
+
+            <div class="glass-card rounded-3xl p-6 space-y-3">
+              <h3 class="font-display font-bold text-xl"><i class="fa-solid fa-cloud mr-2 text-sky-400"></i> Estado de Firebase Cloud</h3>
+              <p id="adminCloudDetail" class="text-xs opacity-80 leading-relaxed">
+                Actualmente funcionando en <strong>Modo Local</strong> (datos guardados solo en este navegador). Para sincronizar en tiempo real con todos los dispositivos en GitHub Pages, pega tus credenciales en el objeto <code>firebaseConfig</code> al inicio del script.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL: CONTRASEÑA ADMIN -->
+  <div id="adminLoginModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-card rounded-3xl p-6 w-full max-w-sm text-center space-y-4">
+      <div class="w-12 h-12 rounded-2xl mx-auto flex items-center justify-center text-xl bg-amber-400 text-slate-950">
+        <i class="fa-solid fa-lock"></i>
+      </div>
+      <h3 class="font-display font-bold text-xl">Acceso de Administrador</h3>
+      <p class="text-xs opacity-75">Ingresa la contraseña de administrador (inicial: <strong>1996</strong>)</p>
+      <input id="adminPassInput" type="password" placeholder="Contraseña" class="w-full px-4 py-3 rounded-2xl bg-black/35 border border-white/20 text-center text-white focus:outline-none focus:ring-2 focus:ring-amber-400" />
+      <p id="adminPassError" class="hidden text-xs text-rose-400 font-semibold">Contraseña incorrecta.</p>
+      <div class="flex gap-2">
+        <button id="cancelAdminLoginBtn" type="button" class="flex-1 py-3 rounded-2xl bg-white/10 hover:bg-white/20 text-xs font-bold">Cancelar</button>
+        <button id="confirmAdminLoginBtn" type="button" class="flex-1 btn-accent py-3 rounded-2xl text-xs font-bold">Entrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: RESULTADO DEL SORTEO (GANADOR / DESCARTADO) -->
+  <div id="resultModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-card rounded-3xl p-7 w-full max-w-md text-center space-y-4 animate-pop-in">
+      <div id="resultModalIcon" class="text-6xl">🏆</div>
+      <p id="resultModalSubtitle" class="text-xs uppercase tracking-widest font-bold text-amber-300">¡NÚMERO GANADOR!</p>
+      <div id="resultModalNumber" class="font-display font-black text-7xl py-2 drop-shadow-lg">00</div>
+      <div id="resultModalOwner" class="p-3 rounded-2xl bg-white/10 border border-white/15 text-sm font-semibold">
+        Buscando dueño...
+      </div>
+      <button id="closeResultModalBtn" type="button" class="w-full btn-accent font-display font-extrabold py-3.5 rounded-2xl">
+        Continuar
+      </button>
+    </div>
+  </div>
+
+  <!-- OVERLAY: ALERTA EN TIEMPO REAL DE 10 SEGUNDOS PARA EL PARTICIPANTE -->
+  <div id="participantAlertOverlay" class="hidden fixed inset-0 z-[70] bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+    <div id="participantAlertCard" class="rounded-3xl p-8 w-full max-w-lg text-center space-y-5 shadow-2xl border-2 animate-pop-in">
+      <div id="participantAlertEmoji" class="text-7xl">🏆</div>
+      <div id="participantAlertBadge" class="inline-block px-4 py-1 rounded-full text-xs font-extrabold uppercase tracking-widest">
+        RESULTADO EN VIVO
+      </div>
+      <h2 id="participantAlertTitle" class="font-display font-black text-2xl sm:text-3xl leading-tight">
+        ¡FELICIDADES!
+      </h2>
+      <div id="participantAlertNumber" class="font-display font-black text-6xl sm:text-7xl py-1">#00</div>
+      <p id="participantAlertMessage" class="text-sm sm:text-base font-medium opacity-95"></p>
+
+      <!-- Barra de progreso de cuenta regresiva (10s -> 0s) -->
+      <div class="pt-3 space-y-1.5">
+        <div class="w-full h-2.5 rounded-full bg-black/35 overflow-hidden">
+          <div id="participantAlertProgressBar" class="h-full rounded-full transition-all duration-1000 ease-linear" style="width: 100%; background: #ffffff;"></div>
+        </div>
+        <p class="text-[11px] font-semibold opacity-80">Esta alerta se cerrará en <span id="participantAlertCountdown">10</span>s</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CONFIRMACIÓN PERSONALIZADA (sin usar confirm()/alert()) -->
+  <div id="confirmModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-card rounded-3xl p-6 w-full max-w-sm text-center space-y-4">
+      <h3 id="confirmModalTitle" class="font-display font-bold text-lg">Confirmar acción</h3>
+      <p id="confirmModalMessage" class="text-xs opacity-80"></p>
+      <div class="flex gap-2">
+        <button id="confirmCancelBtn" type="button" class="flex-1 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-xs font-bold">Cancelar</button>
+        <button id="confirmOkBtn" type="button" class="flex-1 py-2.5 rounded-2xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold">Sí, continuar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICACIONES -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+
+  <!-- SCRIPT PRINCIPAL CON FIREBASE FIRESTORE SDK -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    /* =====================================================================
+       CONFIGURACIÓN DE FIREBASE CLOUD
+       Pega aquí tus credenciales de Firebase Console para sincronizar en la nube
+       Ejemplo:
+       const firebaseConfig = {
+         apiKey: "TU_API_KEY",
+         authDomain: "tu-proyecto.firebaseapp.com",
+         projectId: "tu-proyecto",
+         storageBucket: "tu-proyecto.appspot.com",
+         messagingSenderId: "123456789",
+         appId: "1:123456789:web:abcdef"
+       };
+    ===================================================================== */
+    const firebaseConfig = {
+      apiKey: "PEGA_TU_API_KEY_AQUI",
+      authDomain: "",
+      projectId: "",
+      storageBucket: "",
+      messagingSenderId: "",
+      appId: ""
+    };
+
+    // Detecta automáticamente si hay entorno de nube o config válida
+    const hasEnvConfig = typeof __firebase_config !== 'undefined';
+    const hasManualConfig = firebaseConfig.apiKey && !firebaseConfig.apiKey.includes("PEGA_TU_API_KEY") && firebaseConfig.projectId;
+    const isFirebaseConfigured = hasEnvConfig || hasManualConfig;
+
+    let db = null;
+    let auth = null;
+    let stateDocRef = null;
+    let isCloudConnected = false;
+
+    /* =====================================================================
+       TEMAS / PERFILES VISUALES (Solo modificable por el Admin)
+    ===================================================================== */
+    const THEMES = {
+      navidad: {
+        id: "navidad",
+        name: "Navidad",
+        icon: "🎄",
+        decos: ["❄️", "🎄", "🎁", "⭐", "🔔"],
+        desc: "Rojo, verde pino, dorado y copos de nieve",
+        vars: {
+          "--bg-gradient": "linear-gradient(135deg, #450a0a 0%, #14532d 55%, #052e16 100%)",
+          "--card-bg": "rgba(255, 255, 255, 0.09)",
+          "--card-border": "rgba(253, 224, 71, 0.28)",
+          "--text-primary": "#fefce8",
+          "--text-muted": "#fde68a",
+          "--accent": "#facc15",
+          "--accent-hover": "#eab308",
+          "--accent-text": "#450a0a",
+          "--wheel-pointer": "#ef4444",
+          "--badge-bg": "rgba(250, 204, 21, 0.2)",
+          "--badge-text": "#fef08a"
+        },
+        wheelColors: ["#b91c1c", "#15803d", "#ca8a04", "#991b1b", "#166534", "#d97706"]
+      },
+      anonuevo: {
+        id: "anonuevo",
+        name: "Año Nuevo",
+        icon: "🥂",
+        decos: ["✨", "🥂", "🎆", "🎉", "⭐"],
+        desc: "Negro elegante, dorado champán y plata",
+        vars: {
+          "--bg-gradient": "linear-gradient(135deg, #09090b 0%, #18181b 50%, #27272a 100%)",
+          "--card-bg": "rgba(255, 255, 255, 0.06)",
+          "--card-border": "rgba(212, 175, 55, 0.35)",
+          "--text-primary": "#fafafa",
+          "--text-muted": "#d4d4d8",
+          "--accent": "#eab308",
+          "--accent-hover": "#ca8a04",
+          "--accent-text": "#09090b",
+          "--wheel-pointer": "#fde047",
+          "--badge-bg": "rgba(234, 179, 8, 0.18)",
+          "--badge-text": "#fef08a"
+        },
+        wheelColors: ["#18181b", "#ca8a04", "#3f3f46", "#a16207", "#52525b", "#eab308"]
+      },
+      fiesta: {
+        id: "fiesta",
+        name: "Fiesta de Amigos",
+        icon: "🪩",
+        decos: ["🪩", "🎉", "🎵", "⚡", "💜"],
+        desc: "Neón morado, fucsia y cian vibrante",
+        vars: {
+          "--bg-gradient": "linear-gradient(135deg, #2e1065 0%, #701a75 55%, #083344 100%)",
+          "--card-bg": "rgba(255, 255, 255, 0.09)",
+          "--card-border": "rgba(232, 121, 249, 0.35)",
+          "--text-primary": "#fdf4ff",
+          "--text-muted": "#e9d5ff",
+          "--accent": "#22d3ee",
+          "--accent-hover": "#06b6d4",
+          "--accent-text": "#083344",
+          "--wheel-pointer": "#f472b6",
+          "--badge-bg": "rgba(34, 211, 238, 0.2)",
+          "--badge-text": "#a5f3fc"
+        },
+        wheelColors: ["#9333ea", "#db2777", "#0891b2", "#7c3aed", "#c026d3", "#0284c7"]
+      },
+      cumpleanos: {
+        id: "cumpleanos",
+        name: "Cumpleaños",
+        icon: "🎂",
+        decos: ["🎈", "🎂", "🎊", "🎁", "🍰"],
+        desc: "Azul cielo, coral, amarillo pastel y confeti",
+        vars: {
+          "--bg-gradient": "linear-gradient(135deg, #0369a1 0%, #fb7185 55%, #f59e0b 100%)",
+          "--card-bg": "rgba(15, 23, 42, 0.42)",
+          "--card-border": "rgba(255, 255, 255, 0.28)",
+          "--text-primary": "#ffffff",
+          "--text-muted": "#f1f5f9",
+          "--accent": "#fde047",
+          "--accent-hover": "#facc15",
+          "--accent-text": "#0f172a",
+          "--wheel-pointer": "#fb7185",
+          "--badge-bg": "rgba(253, 224, 71, 0.25)",
+          "--badge-text": "#fef08a"
+        },
+        wheelColors: ["#0ea5e9", "#f43f5e", "#f59e0b", "#10b981", "#ec4899", "#8b5cf6"]
+      },
+      clasico: {
+        id: "clasico",
+        name: "Clásico / Gala",
+        icon: "🏆",
+        decos: ["🏆", "✨", "💎", "👑", "🌟"],
+        desc: "Azul marino profundo, esmeralda y oro",
+        vars: {
+          "--bg-gradient": "linear-gradient(135deg, #0b1530 0%, #0f2942 50%, #064e3b 100%)",
+          "--card-bg": "rgba(255, 255, 255, 0.08)",
+          "--card-border": "rgba(255, 255, 255, 0.16)",
+          "--text-primary": "#f8fafc",
+          "--text-muted": "#cbd5e1",
+          "--accent": "#f59e0b",
+          "--accent-hover": "#d97706",
+          "--accent-text": "#0f172a",
+          "--wheel-pointer": "#fbbf24",
+          "--badge-bg": "rgba(245, 158, 11, 0.18)",
+          "--badge-text": "#fcd34d"
+        },
+        wheelColors: ["#0f766e", "#1d4ed8", "#b45309", "#047857", "#1e3a8a", "#d97706"]
+      }
+    };
+
+    /* =====================================================================
+       ESTADO GLOBAL DE LA APLICACIÓN
+    ===================================================================== */
+    const DEFAULT_STATE = {
+      adminPassword: "1996",
+      theme: "clasico",
+      maxNumbers: 60,
+      numbersPerUser: 5,
+      raffleMode: "1w1d", // '1w1d' | '1w2d' | '1w3d' | 'allw' | '3d1w'
+      manualNextTurn: "auto", // 'auto' | 'winner' | 'discard'
+      turnIndex: 0,       // Índice dentro del ciclo de sorteo
+      users: [
+        { id: "u1", name: "Ana Martínez", numbers: [] },
+        { id: "u2", name: "Carlos López", numbers: [] },
+        { id: "u3", name: "Sofía Hernández", numbers: [] }
+      ],
+      history: [] // [{ number, type: 'winner'|'discard', owner: string|null, timestamp }]
+    };
+
+    const RAFFLE_MODE_META = {
+      "1w1d": { label: "1G / 1D (Clásico)", hint: "Alterna 1 ganador y 1 descartado. Ideal para sorteos equilibrados." },
+      "1w2d": { label: "1G / 2D (Suspenso)", hint: "1 ganador seguido de 2 descartados. Aumenta la emoción antes de cada premio." },
+      "1w3d": { label: "1G / 3D (Difícil)", hint: "1 ganador seguido de 3 descartados. Ideal cuando hay pocos premios y muchos números." },
+      "allw": { label: "Solo Ganadores", hint: "Todos los giros son ganadores. Perfecto para repartir premios rápidos." },
+      "3d1w": { label: "Eliminación (3D → 1G)", hint: "Primero elimina 3 números y el 4to giro es el gran ganador." }
+    };
+
+    let state = structuredClone(DEFAULT_STATE);
+    let currentUserId = null;
+    let soundEnabled = true;
+    let audioCtx = null;
+
+    let userWheelAngle = 0;
+    let adminWheelAngle = 0;
+    let isUserSpinning = false;
+    let isAdminSpinning = false;
+    let confirmCallback = null;
+    let userWheelExpandedWhenDone = false;
+
+    // Control de alertas en tiempo real de 10 segundos y sincronización local entre pestañas
+    let lastProcessedEventId = null;
+    let participantAlertTimer = null;
+    let participantCountdownInterval = null;
+    const bcChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('sorteo_pro_realtime') : null;
+    if (bcChannel) {
+      bcChannel.onmessage = (ev) => {
+        if (ev.data?.type === 'STATE_UPDATE' && ev.data.state) {
+          state = {
+            ...DEFAULT_STATE,
+            ...ev.data.state,
+            users: Array.isArray(ev.data.state.users) ? ev.data.state.users : [],
+            history: Array.isArray(ev.data.state.history) ? ev.data.state.history : []
+          };
+          renderAll();
+          checkRealtimeDrawEvent();
+        }
+      };
+    }
+
+    /* =====================================================================
+       WEB AUDIO API (Sonidos sintetizados sin URLs externas)
+    ===================================================================== */
+    function ensureAudio() {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) audioCtx = new AudioContext();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+    }
+
+    function playTick() {
+      if (!soundEnabled) return;
+      try {
+        ensureAudio();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(520 + Math.random() * 140, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.06, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.045);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.05);
+      } catch {}
+    }
+
+    function playWinFanfare() {
+      if (!soundEnabled) return;
+      try {
+        ensureAudio();
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        notes.forEach((freq, i) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sine';
+          const t = audioCtx.currentTime + i * 0.1;
+          osc.frequency.setValueAtTime(freq, t);
+          gain.gain.setValueAtTime(0.12, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(t);
+          osc.stop(t + 0.46);
+        });
+      } catch {}
+    }
+
+    function playDiscardSound() {
+      if (!soundEnabled) return;
+      try {
+        ensureAudio();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(280, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(120, audioCtx.currentTime + 0.35);
+        gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.38);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.4);
+      } catch {}
+    }
+
+    /* =====================================================================
+       PERSISTENCIA: FIREBASE CLOUD + FALLBACK IN-MEMORY
+    ===================================================================== */
+    function updateCloudBadge(connected, customText) {
+      isCloudConnected = connected;
+      const badge = document.getElementById('cloudStatusBadge');
+      const dot = document.getElementById('cloudStatusDot');
+      const text = document.getElementById('cloudStatusText');
+      const adminDetail = document.getElementById('adminCloudDetail');
+
+      if (connected) {
+        badge.className = "inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-200 border border-emerald-400/40 shadow-sm";
+        dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400";
+        text.textContent = customText || "Conectado a Firebase Cloud";
+        adminDetail.innerHTML = `<span class="text-emerald-300 font-bold">✅ Conectado a Firebase Cloud.</span> Todos los cambios, participantes, temas y números se sincronizan en tiempo real.`;
+      } else {
+        badge.className = "inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-200 border border-amber-400/30 shadow-sm";
+        dot.className = "w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse";
+        text.textContent = customText || "Modo Local (Sin conexión a la nube - configura Firebase)";
+      }
+    }
+
+    async function initFirebase() {
+      if (!isFirebaseConfigured) {
+        updateCloudBadge(false);
+        return;
+      }
+      try {
+        const configToUse = hasEnvConfig ? JSON.parse(__firebase_config) : firebaseConfig;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'sorteo-pro-default';
+        const app = initializeApp(configToUse);
+        auth = getAuth(app);
+        db = getFirestore(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+
+        stateDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'sorteoPro', 'mainState');
+        // Esperar a que auth.currentUser esté listo antes de suscribirse
+        if (!auth.currentUser) {
+          updateCloudBadge(false, "Modo Local (Auth no disponible)");
+          return;
+        }
+        onSnapshot(stateDocRef, (snap) => {
+          if (snap.exists()) {
+            const data = snap.data();
+            state = {
+              ...DEFAULT_STATE,
+              ...data,
+              users: Array.isArray(data.users) ? data.users : [],
+              history: Array.isArray(data.history) ? data.history : []
+            };
+            renderAll();
+            checkRealtimeDrawEvent();
+          } else {
+            saveState();
+          }
+          updateCloudBadge(true);
+        }, (err) => {
+          if (err?.code === 'permission-denied') {
+            console.warn("Firestore sin permisos para esta ruta; operando en Modo Local.", err);
+            updateCloudBadge(false, "Modo Local (Permisos de Firebase restringidos)");
+          } else {
+            console.error("Error Firebase Snapshot:", err);
+            updateCloudBadge(false, "Error de conexión a Firebase — Modo Local");
+          }
+        });
+      } catch (err) {
+        console.error("No se pudo iniciar Firebase:", err);
+        updateCloudBadge(false);
+      }
+    }
+
+    async function saveState() {
+      renderAll();
+      if (bcChannel) {
+        try { bcChannel.postMessage({ type: 'STATE_UPDATE', state }); } catch {}
+      }
+      if (isCloudConnected && stateDocRef && auth?.currentUser) {
+        try {
+          await setDoc(stateDocRef, state);
+        } catch (err) {
+          console.error("Error guardando en Firebase:", err);
+          showToast("Error al sincronizar con la nube", "error");
+        }
+      }
+    }
+
+    /* =====================================================================
+       ALERTA EN TIEMPO REAL DE 10 SEGUNDOS (PARA EL DUEÑO DEL NÚMERO)
+    ===================================================================== */
+    function checkRealtimeDrawEvent() {
+      if (!state.history || state.history.length === 0) return;
+      const latest = state.history[0];
+      const eventId = latest.eventId || `${latest.number}_${latest.type}_${latest.timestamp}`;
+      if (eventId === lastProcessedEventId) return;
+      lastProcessedEventId = eventId;
+
+      const user = currentUserId ? state.users.find(u => u.id === currentUserId) : null;
+      const isInParticipantView = !document.getElementById('participantView').classList.contains('hidden');
+
+      if (user && isInParticipantView && (user.numbers || []).includes(latest.number)) {
+        showParticipant10sAlert(user, latest);
+      } else if (isInParticipantView) {
+        // Toast informativo para los demás participantes
+        const label = latest.type === 'winner' ? `🏆 ¡Ganador! #${latest.number}` : `❌ Descartado #${latest.number}`;
+        const ownerTxt = latest.owner ? ` (${latest.owner})` : '';
+        showToast(`${label}${ownerTxt}`, latest.type === 'winner' ? 'success' : 'warning');
+      }
+    }
+
+    function showParticipant10sAlert(user, drawEvent) {
+      const overlay = document.getElementById('participantAlertOverlay');
+      const card = document.getElementById('participantAlertCard');
+      const emoji = document.getElementById('participantAlertEmoji');
+      const badge = document.getElementById('participantAlertBadge');
+      const title = document.getElementById('participantAlertTitle');
+      const numEl = document.getElementById('participantAlertNumber');
+      const msg = document.getElementById('participantAlertMessage');
+      const bar = document.getElementById('participantAlertProgressBar');
+      const countdownEl = document.getElementById('participantAlertCountdown');
+
+      if (participantAlertTimer) clearTimeout(participantAlertTimer);
+      if (participantCountdownInterval) clearInterval(participantCountdownInterval);
+
+      numEl.textContent = `#${drawEvent.number}`;
+      if (drawEvent.type === 'winner') {
+        card.className = "rounded-3xl p-8 w-full max-w-lg text-center space-y-5 shadow-2xl border-2 border-amber-300 bg-gradient-to-br from-emerald-900/95 via-emerald-800/95 to-amber-900/95 text-white animate-pop-in";
+        emoji.textContent = "🏆";
+        badge.className = "inline-block px-4 py-1 rounded-full text-xs font-extrabold uppercase tracking-widest bg-amber-400 text-slate-950";
+        badge.textContent = "¡NÚMERO GANADOR!";
+        title.textContent = `¡FELICIDADES ${user.name}!`;
+        msg.textContent = `¡Has ganado un premio con tu número #${drawEvent.number}!`;
+        bar.style.background = "#facc15";
+        playWinFanfare();
+        launchConfetti();
+      } else {
+        card.className = "rounded-3xl p-8 w-full max-w-lg text-center space-y-5 shadow-2xl border-2 border-rose-400 bg-gradient-to-br from-rose-950/95 via-rose-900/95 to-slate-950/95 text-white animate-pop-in";
+        emoji.textContent = "❌";
+        badge.className = "inline-block px-4 py-1 rounded-full text-xs font-extrabold uppercase tracking-widest bg-rose-500 text-white";
+        badge.textContent = "NÚMERO DESCARTADO";
+        title.textContent = `Lo siento ${user.name}`;
+        msg.textContent = `Tu número #${drawEvent.number} fue descartado y ya no participa en el sorteo.`;
+        bar.style.background = "#fb7185";
+        playDiscardSound();
+      }
+
+      overlay.classList.remove('hidden');
+      let remaining = 10;
+      countdownEl.textContent = remaining;
+      bar.style.transition = 'none';
+      bar.style.width = '100%';
+      // Forzar reflow para que la barra se anime suavemente de 100% a 0%
+      void bar.offsetWidth;
+      bar.style.transition = 'width 10s linear';
+      bar.style.width = '0%';
+
+      participantCountdownInterval = setInterval(() => {
+        remaining -= 1;
+        countdownEl.textContent = Math.max(0, remaining);
+        if (remaining <= 0) clearInterval(participantCountdownInterval);
+      }, 1000);
+
+      participantAlertTimer = setTimeout(() => {
+        overlay.classList.add('hidden');
+      }, 10000);
+    }
+
+    /* =====================================================================
+       UTILIDADES UI: TOAST, CONFIRMACIÓN Y CONFETI
+    ===================================================================== */
+    function showToast(message, type = "info") {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const styles = {
+        info: "bg-slate-900/90 border-white/20 text-white",
+        success: "bg-emerald-900/90 border-emerald-400/50 text-emerald-100",
+        warning: "bg-amber-900/90 border-amber-400/50 text-amber-100",
+        error: "bg-rose-900/90 border-rose-400/50 text-rose-100"
+      };
+      el.className = `pointer-events-auto px-4 py-3 rounded-2xl border backdrop-blur-md text-xs font-semibold shadow-2xl animate-pop-in ${styles[type] || styles.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = "0";
+        el.style.transition = "opacity 0.3s ease";
+        setTimeout(() => el.remove(), 300);
+      }, 3200);
+    }
+
+    function openConfirm(title, message, onConfirm) {
+      document.getElementById('confirmModalTitle').textContent = title;
+      document.getElementById('confirmModalMessage').textContent = message;
+      confirmCallback = onConfirm;
+      document.getElementById('confirmModal').classList.remove('hidden');
+    }
+
+    function launchConfetti() {
+      const colors = ['#facc15', '#fb7185', '#34d399', '#38bdf8', '#c084fc', '#ffffff'];
+      for (let i = 0; i < 65; i++) {
+        const piece = document.createElement('div');
+        piece.className = 'confetti-piece';
+        piece.style.left = Math.random() * 100 + 'vw';
+        piece.style.background = colors[Math.floor(Math.random() * colors.length)];
+        piece.style.borderRadius = Math.random() > 0.5 ? '50%' : '2px';
+        piece.style.animationDuration = (2.2 + Math.random() * 2.2) + 's';
+        piece.style.animationDelay = (Math.random() * 0.4) + 's';
+        document.body.appendChild(piece);
+        setTimeout(() => piece.remove(), 4800);
+      }
+    }
+
+    /* =====================================================================
+       APLICAR TEMA VISUAL
+    ===================================================================== */
+    function applyTheme(themeId) {
+      const theme = THEMES[themeId] || THEMES.clasico;
+      const root = document.documentElement;
+      Object.entries(theme.vars).forEach(([k, v]) => root.style.setProperty(k, v));
+
+      document.getElementById('headerThemeIcon').textContent = theme.icon;
+      document.getElementById('headerThemeLabel').textContent = `Perfil: ${theme.name}`;
+      document.getElementById('loginBadgeEmoji').textContent = theme.icon;
+
+      // Decoraciones flotantes
+      const decoBox = document.getElementById('themeDecorations');
+      decoBox.innerHTML = '';
+      for (let i = 0; i < 12; i++) {
+        const span = document.createElement('span');
+        span.className = 'floating-deco text-2xl sm:text-3xl select-none';
+        span.textContent = theme.decos[i % theme.decos.length];
+        span.style.left = (i * 9 + (i % 3) * 2) % 96 + '%';
+        span.style.top = ((i * 17) % 90) + 5 + '%';
+        span.style.animationDelay = (i * 0.6) + 's';
+        span.style.animationDuration = (6 + (i % 4) * 2) + 's';
+        decoBox.appendChild(span);
+      }
+    }
+
+    /* =====================================================================
+       DIBUJO DE RULETA EN CANVAS HTML5
+    ===================================================================== */
+    function drawWheel(canvasId, totalNumbers, rotationRad, highlightExcludedSet = new Set()) {
+      const canvas = document.getElementById(canvasId);
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      const size = Math.max(260, Math.floor(rect.width || 360));
+      const dpr = window.devicePixelRatio || 1;
+      if (canvas.width !== size * dpr || canvas.height !== size * dpr) {
+        canvas.width = size * dpr;
+        canvas.height = size * dpr;
+      }
+
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, size, size);
+
+      const cx = size / 2;
+      const cy = size / 2;
+      const radius = size / 2 - 6;
+      const arc = (2 * Math.PI) / totalNumbers;
+      const theme = THEMES[state.theme] || THEMES.clasico;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(rotationRad - Math.PI / 2);
+
+      for (let i = 0; i < totalNumbers; i++) {
+        const num = i + 1;
+        const startAngle = i * arc;
+        const endAngle = startAngle + arc;
+        const isTaken = highlightExcludedSet.has(num);
+
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, radius, startAngle, endAngle);
+        ctx.closePath();
+
+        if (isTaken) {
+          ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
+        } else {
+          ctx.fillStyle = theme.wheelColors[i % theme.wheelColors.length];
+        }
+        ctx.fill();
+
+        ctx.lineWidth = totalNumbers > 80 ? 0.6 : 1;
+        ctx.strokeStyle = "rgba(255,255,255,0.22)";
+        ctx.stroke();
+
+        // Texto del número
+        ctx.save();
+        ctx.rotate(startAngle + arc / 2);
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = isTaken ? "rgba(255,255,255,0.28)" : "#ffffff";
+        const fontSize = totalNumbers > 100 ? 7 : totalNumbers > 60 ? 9 : 11;
+        ctx.font = `700 ${fontSize}px Inter, sans-serif`;
+        ctx.fillText(String(num), radius - 8, 0);
+        ctx.restore();
+      }
+      ctx.restore();
+
+      // Centro decorativo
+      ctx.beginPath();
+      ctx.arc(cx, cy, size * 0.085, 0, Math.PI * 2);
+      ctx.fillStyle = theme.vars["--accent"];
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "#ffffff";
+      ctx.stroke();
+    }
+
+    function getTakenUserNumbers() {
+      const set = new Set();
+      state.users.forEach(u => (u.numbers || []).forEach(n => set.add(n)));
+      return set;
+    }
+
+    function getDrawnNumbersSet() {
+      const set = new Set();
+      state.history.forEach(h => set.add(h.number));
+      return set;
+    }
+
+    /* =====================================================================
+       LÓGICA DE GIRO DE RULETA DEL PARTICIPANTE (con antiduplicados automático)
+    ===================================================================== */
+    function spinUserWheel(isAutoRetry = false) {
+      const perUser = state.numbersPerUser || 5;
+      const user = state.users.find(u => u.id === currentUserId);
+      if (!user || user.numbers.length >= perUser) return;
+      const takenSet = getTakenUserNumbers();
+      const freeNumbers = [];
+      for (let i = 1; i <= state.maxNumbers; i++) {
+        if (!takenSet.has(i)) freeNumbers.push(i);
+      }
+      if (freeNumbers.length === 0) {
+        showToast("Ya no quedan números disponibles en el rango.", "error");
+        return;
+      }
+
+      isUserSpinning = true;
+      document.getElementById('userSpinBtn').disabled = true;
+      document.getElementById('userSpinStatus').textContent = isAutoRetry ? "Corrigiendo número..." : "Girando...";
+
+      const total = state.maxNumbers;
+      // Simulamos una pequeña probabilidad visual de caer en un repetido para demostrar la autocorrección si hay números tomados
+      const shouldSimulateCollision = !isAutoRetry && takenSet.size > 0 && Math.random() < 0.14;
+      let targetNumber;
+      if (shouldSimulateCollision) {
+        const takenArr = Array.from(takenSet);
+        targetNumber = takenArr[Math.floor(Math.random() * takenArr.length)];
+      } else {
+        targetNumber = freeNumbers[Math.floor(Math.random() * freeNumbers.length)];
+      }
+
+      const arc = (2 * Math.PI) / total;
+      const targetCenterAngle = (targetNumber - 1) * arc + arc / 2;
+      const extraSpins = 5 + Math.floor(Math.random() * 3);
+      const startAngle = userWheelAngle;
+      const finalAngle = startAngle - (startAngle % (2 * Math.PI)) + extraSpins * 2 * Math.PI - targetCenterAngle;
+      const duration = isAutoRetry ? 2200 : 3600;
+      const startTime = performance.now();
+      let lastTickIndex = -1;
+
+      function animate(now) {
+        const elapsed = now - startTime;
+        const t = Math.min(elapsed / duration, 1);
+        const ease = 1 - Math.pow(1 - t, 3);
+        userWheelAngle = startAngle + (finalAngle - startAngle) * ease;
+
+        const tickIdx = Math.floor((userWheelAngle / arc));
+        if (tickIdx !== lastTickIndex) {
+          playTick();
+          lastTickIndex = tickIdx;
+        }
+
+        drawWheel('userWheelCanvas', total, userWheelAngle, takenSet);
+
+        if (t < 1) {
+          requestAnimationFrame(animate);
+        } else {
+          // Verificar exclusividad estricta
+          const latestTaken = getTakenUserNumbers();
+          if (latestTaken.has(targetNumber)) {
+            const warn = document.getElementById('duplicateWarningBanner');
+            document.getElementById('duplicateWarningText').textContent = `¡El #${targetNumber} ya está ocupado! Girando automáticamente...`;
+            warn.classList.remove('hidden');
+            playDiscardSound();
+            setTimeout(() => {
+              warn.classList.add('hidden');
+              spinUserWheel(true);
+            }, 1100);
+            return;
+          }
+
+          // Guardar número exclusivo
+          user.numbers.push(targetNumber);
+          isUserSpinning = false;
+          playWinFanfare();
+          showToast(`¡Obtuviste el número exclusivo #${targetNumber}!`, "success");
+          if (user.numbers.length >= perUser) {
+            launchConfetti();
+            showToast(`¡Completaste tus ${perUser} números! Boleto bloqueado.`, "success");
+          }
+          saveState();
+        }
+      }
+      requestAnimationFrame(animate);
+    }
+
+    /* =====================================================================
+       LÓGICA DE GIRO DE RULETA DEL ADMIN (Múltiples modos + override manual)
+    ===================================================================== */
+    function getNextTurnType() {
+      if (state.manualNextTurn === 'winner') {
+        return { type: 'winner', label: '🏆 NÚMERO GANADOR (Manual)', isManual: true };
+      }
+      if (state.manualNextTurn === 'discard') {
+        return { type: 'discard', label: '❌ NÚMERO DESCARTADO (Manual)', isManual: true };
+      }
+      const mode = state.raffleMode || '1w1d';
+      if (mode === 'allw') {
+        return { type: 'winner', label: '🏆 NÚMERO GANADOR (Todos ganan)', isManual: false };
+      }
+      if (mode === '3d1w') {
+        const pos = state.turnIndex % 4;
+        if (pos === 3) return { type: 'winner', label: '🏆 NÚMERO GANADOR (4/4)', isManual: false };
+        return { type: 'discard', label: `❌ NÚMERO DESCARTADO (${pos + 1}/3)`, isManual: false };
+      }
+      const discards = mode === '1w3d' ? 3 : mode === '1w2d' ? 2 : 1;
+      const cycleLen = 1 + discards;
+      const pos = state.turnIndex % cycleLen;
+      if (pos === 0) return { type: 'winner', label: '🏆 NÚMERO GANADOR', isManual: false };
+      return { type: 'discard', label: `❌ NÚMERO DESCARTADO (${pos}/${discards})`, isManual: false };
+    }
+
+    function spinAdminWheel() {
+      if (isAdminSpinning) return;
+      const perUser = state.numbersPerUser || 5;
+      const totalUsers = state.users.length;
+      const incompleteUsers = state.users.filter(u => (u.numbers || []).length < perUser);
+      if (totalUsers === 0 || incompleteUsers.length > 0) {
+        showToast(`Bloqueado: todos los participantes deben tener sus ${perUser} números.`, "warning");
+        return;
+      }
+      const drawnSet = getDrawnNumbersSet();
+      const available = [];
+      for (let i = 1; i <= state.maxNumbers; i++) {
+        if (!drawnSet.has(i)) available.push(i);
+      }
+      if (available.length === 0) {
+        showToast("Todos los números del rango ya salieron.", "warning");
+        return;
+      }
+
+      isAdminSpinning = true;
+      document.getElementById('adminSpinBtn').disabled = true;
+
+      const turn = getNextTurnType();
+      const targetNumber = available[Math.floor(Math.random() * available.length)];
+      const total = state.maxNumbers;
+      const arc = (2 * Math.PI) / total;
+      const targetCenterAngle = (targetNumber - 1) * arc + arc / 2;
+      const startAngle = adminWheelAngle;
+      const finalAngle = startAngle - (startAngle % (2 * Math.PI)) + 6 * 2 * Math.PI - targetCenterAngle;
+      const duration = 4200;
+      const startTime = performance.now();
+      let lastTickIdx = -1;
+
+      function animate(now) {
+        const elapsed = now - startTime;
+        const t = Math.min(elapsed / duration, 1);
+        const ease = 1 - Math.pow(1 - t, 3.2);
+        adminWheelAngle = startAngle + (finalAngle - startAngle) * ease;
+
+        const tickIdx = Math.floor(adminWheelAngle / arc);
+        if (tickIdx !== lastTickIdx) {
+          playTick();
+          lastTickIdx = tickIdx;
+        }
+
+        drawWheel('adminWheelCanvas', total, adminWheelAngle, drawnSet);
+
+        if (t < 1) {
+          requestAnimationFrame(animate);
+        } else {
+          isAdminSpinning = false;
+          const ownerObj = state.users.find(u => (u.numbers || []).includes(targetNumber));
+          const ownerName = ownerObj ? ownerObj.name : null;
+
+          state.history.unshift({
+            eventId: 'ev_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+            number: targetNumber,
+            type: turn.type,
+            owner: ownerName,
+            timestamp: new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
+          });
+          if (turn.isManual) {
+            state.manualNextTurn = 'auto';
+          } else {
+            state.turnIndex = (state.turnIndex || 0) + 1;
+          }
+          saveState();
+          checkRealtimeDrawEvent();
+          const iconEl = document.getElementById('resultModalIcon');
+          const subEl = document.getElementById('resultModalSubtitle');
+          const numEl = document.getElementById('resultModalNumber');
+          const ownerEl = document.getElementById('resultModalOwner');
+
+          numEl.textContent = `#${targetNumber}`;
+          if (turn.type === 'winner') {
+            iconEl.textContent = "🏆";
+            subEl.textContent = "¡NÚMERO GANADOR!";
+            subEl.className = "text-xs uppercase tracking-widest font-bold text-amber-300";
+            ownerEl.innerHTML = ownerName
+              ? `<span class="text-emerald-300">Dueño del boleto:</span> <strong class="text-white text-base">${ownerName}</strong>`
+              : `<span class="opacity-75">Este número no tenía dueño asignado.</span>`;
+            playWinFanfare();
+            launchConfetti();
+          } else {
+            iconEl.textContent = "❌";
+            subEl.textContent = "NÚMERO DESCARTADO";
+            subEl.className = "text-xs uppercase tracking-widest font-bold text-rose-400";
+            ownerEl.innerHTML = ownerName
+              ? `Pertenecía a <strong>${ownerName}</strong> (descartado y bloqueado)`
+              : `Número descartado y bloqueado del sorteo.`;
+            playDiscardSound();
+          }
+          document.getElementById('resultModal').classList.remove('hidden');
+        }
+      }
+      requestAnimationFrame(animate);
+    }
+
+    /* =====================================================================
+       DESCARGAR BOLETO DEL PARTICIPANTE COMO IMAGEN PNG (Canvas)
+    ===================================================================== */
+    function downloadUserTicket() {
+      const user = state.users.find(u => u.id === currentUserId);
+      if (!user) return;
+      const canvas = document.createElement('canvas');
+      canvas.width = 900;
+      canvas.height = 500;
+      const ctx = canvas.getContext('2d');
+      const theme = THEMES[state.theme] || THEMES.clasico;
+
+      const grad = ctx.createLinearGradient(0, 0, 900, 500);
+      grad.addColorStop(0, '#0f172a');
+      grad.addColorStop(1, '#1e293b');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 900, 500);
+
+      // Borde dorado/acento
+      ctx.strokeStyle = theme.vars['--accent'];
+      ctx.lineWidth = 10;
+      ctx.strokeRect(24, 24, 852, 452);
+
+      // Título
+      ctx.fillStyle = theme.vars['--accent'];
+      ctx.font = 'bold 28px Outfit, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${theme.icon} SORTEO PRO — BOLETO OFICIAL`, 450, 95);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 44px Outfit, sans-serif';
+      ctx.fillText(user.name, 450, 170);
+
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '500 20px Inter, sans-serif';
+      ctx.fillText(`Tus ${state.numbersPerUser || 5} números exclusivos y bloqueados:`, 450, 220);
+
+      // Esferas dinámicas según cantidad de números por usuario
+      const count = user.numbers.length || 1;
+      const spacing = Math.min(140, 760 / count);
+      const r = count > 8 ? 30 : count > 5 ? 40 : 52;
+      const startX = 450 - ((count - 1) * spacing) / 2;
+      user.numbers.forEach((n, idx) => {
+        const x = startX + idx * spacing;
+        const y = 320;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fillStyle = theme.vars['--accent'];
+        ctx.fill();
+        ctx.fillStyle = theme.vars['--accent-text'];
+        ctx.font = `900 ${count > 8 ? 22 : count > 5 ? 28 : 38}px Outfit, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(n), x, y);
+      });
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '500 16px Inter, sans-serif';
+      ctx.fillText(`Rango 1 - ${state.maxNumbers} • Tema: ${theme.name} • ¡Mucha suerte!`, 450, 430);
+
+      const link = document.createElement('a');
+      link.download = `boleto-${user.name.replace(/\s+/g, '-').toLowerCase()}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+      showToast("Boleto descargado en PNG", "success");
+    }
+
+    /* =====================================================================
+       EXPORTAR REPORTE CSV
+    ===================================================================== */
+    function exportCSVReport() {
+      const perUser = state.numbersPerUser || 5;
+      let csv = "Participante,Estado,Números\n";
+      state.users.forEach(u => {
+        const st = u.numbers.length >= perUser ? "Completo" : u.numbers.length > 0 ? "En Progreso" : "Pendiente";
+        csv += `"${u.name}","${st}","${u.numbers.join(' - ')}"\n`;
+      });
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = "reporte-sorteo-pro.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("Reporte CSV descargado", "success");
+    }
+
+    /* =====================================================================
+       RENDERIZADO GENERAL DE LA INTERFAZ
+    ===================================================================== */
+    function renderAll() {
+      applyTheme(state.theme);
+      const perUser = state.numbersPerUser || 5;
+
+      // Estadísticas de login
+      document.getElementById('loginRangeDisplay').textContent = state.maxNumbers;
+      document.getElementById('loginPerUserCountA').textContent = perUser;
+      document.getElementById('loginPerUserCountB').textContent = perUser;
+      document.getElementById('loginStatsUsers').textContent = state.users.length;
+      const readyCount = state.users.filter(u => (u.numbers || []).length >= perUser).length;
+      document.getElementById('loginStatsReady').textContent = readyCount;
+
+      // Dropdown de usuarios
+      const sel = document.getElementById('participantSelect');
+      const prevVal = sel.value;
+      sel.innerHTML = `<option value="">-- Elige tu usuario --</option>`;
+      state.users.forEach(u => {
+        const opt = document.createElement('option');
+        opt.value = u.id;
+        opt.textContent = `${u.name} (${(u.numbers || []).length}/${perUser})`;
+        sel.appendChild(opt);
+      });
+      if (state.users.some(u => u.id === prevVal)) sel.value = prevVal;
+
+      // Vista Participante
+      if (currentUserId) {
+        const user = state.users.find(u => u.id === currentUserId);
+        if (!user) {
+          currentUserId = null;
+          showView('login');
+        } else {
+          document.getElementById('currentUserName').textContent = user.name;
+          document.getElementById('userAvatarInitial').textContent = user.name.charAt(0).toUpperCase();
+          document.getElementById('userNumbersCount').textContent = user.numbers.length;
+          document.getElementById('userNumbersMax').textContent = perUser;
+          document.getElementById('userTicketTitleCount').textContent = perUser;
+          document.getElementById('userTicketDescCount').textContent = perUser;
+          document.getElementById('userDoneCount').textContent = perUser;
+          document.getElementById('userWheelMaxNum').textContent = state.maxNumbers;
+
+          const takenSet = getTakenUserNumbers();
+          document.getElementById('userFreeNumbersCount').textContent = Math.max(0, state.maxNumbers - takenSet.size);
+
+          // Slots dinámicos con código de colores (Verde: disponible, Dorado: ganador, Rojo: descartado)
+          const slotsEl = document.getElementById('userSlotsContainer');
+          slotsEl.innerHTML = '';
+          const drawnMap = new Map();
+          state.history.forEach(h => drawnMap.set(h.number, h.type));
+
+          for (let i = 0; i < perUser; i++) {
+            const num = user.numbers[i];
+            const div = document.createElement('div');
+            if (num !== undefined) {
+              const status = drawnMap.get(num);
+              if (status === 'winner') {
+                div.className = "aspect-square rounded-2xl flex flex-col items-center justify-center font-display font-black text-xl sm:text-2xl shadow-lg animate-pop-in relative bg-amber-400 text-slate-950 border-2 border-amber-200 ring-2 ring-amber-300/60";
+                div.innerHTML = `<span>${num}</span><span class="text-[8px] font-bold uppercase">★ Ganó</span>`;
+              } else if (status === 'discard') {
+                div.className = "aspect-square rounded-2xl flex flex-col items-center justify-center font-display font-black text-xl sm:text-2xl shadow-lg animate-pop-in relative bg-rose-600/85 text-white border-2 border-rose-300/60 line-through opacity-90";
+                div.innerHTML = `<span>${num}</span><span class="text-[8px] font-bold uppercase no-underline">✕ Fuera</span>`;
+              } else {
+                div.className = "aspect-square rounded-2xl flex flex-col items-center justify-center font-display font-black text-xl sm:text-2xl shadow-lg animate-pop-in relative bg-emerald-500 text-slate-950 border-2 border-emerald-200/70";
+                div.innerHTML = `<span>${num}</span><i class="fa-solid fa-lock text-[9px] opacity-75 mt-0.5"></i>`;
+              }
+            } else {
+              div.className = "aspect-square rounded-2xl flex items-center justify-center font-display font-bold text-lg bg-black/25 border-2 border-dashed border-white/20 text-white/30";
+              div.textContent = "?";
+            }
+            slotsEl.appendChild(div);
+          }
+
+          const isDone = user.numbers.length >= perUser;
+          document.getElementById('userCompletedCard').classList.toggle('hidden', !isDone);
+          document.getElementById('userSpinBtn').disabled = isDone || isUserSpinning;
+          document.getElementById('userSpinBtnText').textContent = isDone
+            ? "Boleto Completo"
+            : `Girar Ruleta (${user.numbers.length}/${perUser})`;
+
+          // Colapsar la ruleta como menú hamburguesa cuando el participante ya tiene todos sus números
+          const wheelToggleBar = document.getElementById('userWheelToggleBar');
+          const wheelCol = document.getElementById('userWheelColumn');
+          const ticketCol = document.getElementById('userTicketColumn');
+          const toggleLabel = document.getElementById('toggleUserWheelLabel');
+          const toggleChevron = document.getElementById('toggleUserWheelChevron');
+
+          if (isDone) {
+            wheelToggleBar.classList.remove('hidden');
+            if (userWheelExpandedWhenDone) {
+              wheelCol.classList.remove('hidden');
+              ticketCol.className = "lg:col-span-5 glass-card rounded-3xl p-6";
+              toggleLabel.textContent = "Ocultar ruleta";
+              toggleChevron.style.transform = "rotate(180deg)";
+            } else {
+              wheelCol.classList.add('hidden');
+              ticketCol.className = "lg:col-span-12 max-w-2xl mx-auto w-full glass-card rounded-3xl p-6";
+              toggleLabel.textContent = "Mostrar ruleta";
+              toggleChevron.style.transform = "rotate(0deg)";
+            }
+          } else {
+            userWheelExpandedWhenDone = false;
+            wheelToggleBar.classList.add('hidden');
+            wheelCol.classList.remove('hidden');
+            ticketCol.className = "lg:col-span-5 glass-card rounded-3xl p-6";
+          }
+
+          if (!isDone || userWheelExpandedWhenDone) {
+            drawWheel('userWheelCanvas', state.maxNumbers, userWheelAngle, takenSet);
+          }
+
+          // Actualizar lista en tiempo real de Resultados en Vivo para el participante
+          const userDrawnBadge = document.getElementById('userDrawnCountBadge');
+          const userHistEl = document.getElementById('userRaffleHistoryList');
+          if (userDrawnBadge && userHistEl) {
+            userDrawnBadge.textContent = state.history.length;
+            if (state.history.length === 0) {
+              userHistEl.innerHTML = `<p class="text-xs opacity-60 text-center py-4">Aún no han salido números en el sorteo oficial.</p>`;
+            } else {
+              userHistEl.innerHTML = state.history.map(h => {
+                const isMine = (user.numbers || []).includes(h.number);
+                return `
+                  <div class="p-2.5 rounded-2xl border flex items-center justify-between gap-2 ${
+                    h.type === 'winner'
+                      ? 'bg-emerald-500/15 border-emerald-400/35'
+                      : 'bg-rose-500/10 border-rose-400/25'
+                  } ${isMine ? 'ring-1 ring-amber-300' : ''}">
+                    <div class="flex items-center gap-2.5">
+                      <div class="w-8 h-8 rounded-xl flex items-center justify-center font-display font-black text-sm ${
+                        h.type === 'winner' ? 'bg-amber-400 text-slate-950' : 'bg-rose-500/30 text-rose-200'
+                      }">${h.number}</div>
+                      <div>
+                        <p class="text-[11px] font-bold">
+                          ${h.type === 'winner' ? '🏆 Ganador' : '❌ Descartado'}
+                          ${isMine ? '<span class="ml-1 text-amber-300">(Tuyo)</span>' : ''}
+                        </p>
+                        <p class="text-[10px] opacity-75">${h.owner ? h.owner : 'Sin dueño asignado'}</p>
+                      </div>
+                    </div>
+                    <span class="text-[10px] opacity-60">${h.timestamp || ''}</span>
+                  </div>
+                `;
+              }).join('');
+            }
+          }
+        }
+      }
+
+      // Vista Admin
+      renderAdminPanel();
+    }
+
+    function renderAdminPanel() {
+      const perUser = state.numbersPerUser || 5;
+      const total = state.users.length;
+      const readyArr = state.users.filter(u => (u.numbers || []).length >= perUser);
+      const partialArr = state.users.filter(u => (u.numbers || []).length > 0 && u.numbers.length < perUser);
+      const pendingArr = state.users.filter(u => (u.numbers || []).length === 0);
+      const ready = readyArr.length;
+      const partial = partialArr.length;
+      const pending = pendingArr.length;
+
+      document.getElementById('kpiTotalUsers').textContent = total;
+      document.getElementById('kpiReadyTarget').textContent = `${perUser}/${perUser}`;
+      document.getElementById('kpiReadyUsers').textContent = ready;
+      document.getElementById('kpiPartialUsers').textContent = partial;
+      document.getElementById('kpiPendingUsers').textContent = pending;
+
+      // Detalle con nombres de quiénes faltan por girar
+      const missingTotal = partial + pending;
+      document.getElementById('pendingNamesCount').textContent = pending;
+      document.getElementById('partialNamesCount').textContent = partial;
+      const summaryBadge = document.getElementById('missingUsersSummaryBadge');
+      if (total === 0) {
+        summaryBadge.textContent = "Sin participantes";
+        summaryBadge.className = "text-[11px] font-bold px-2.5 py-1 rounded-full bg-white/10 text-white/70 border border-white/15";
+      } else if (missingTotal === 0) {
+        summaryBadge.textContent = "✅ ¡Todos listos para el sorteo!";
+        summaryBadge.className = "text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/40";
+      } else {
+        summaryBadge.textContent = `Faltan ${missingTotal} de ${total} por completar`;
+        summaryBadge.className = "text-[11px] font-bold px-2.5 py-1 rounded-full bg-rose-500/20 text-rose-200 border border-rose-400/40";
+      }
+
+      const pendingListEl = document.getElementById('pendingNamesList');
+      pendingListEl.innerHTML = pendingArr.length > 0
+        ? pendingArr.map(u => `<span class="px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-rose-500/20 text-rose-100 border border-rose-400/35">${u.name} (0/${perUser})</span>`).join('')
+        : `<span class="text-xs opacity-60">Ninguno 🎉</span>`;
+
+      const partialListEl = document.getElementById('partialNamesList');
+      partialListEl.innerHTML = partialArr.length > 0
+        ? partialArr.map(u => `<span class="px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-amber-500/20 text-amber-100 border border-amber-400/35">${u.name} (${u.numbers.length}/${perUser})</span>`).join('')
+        : `<span class="text-xs opacity-60">Ninguno</span>`;
+
+      const pct = total > 0 ? Math.round((ready / total) * 100) : 0;
+      document.getElementById('globalProgressPct').textContent = pct + '%';
+      document.getElementById('globalProgressBar').style.width = pct + '%';
+      document.getElementById('adminListRange').textContent = state.maxNumbers;
+      document.getElementById('adminWheelMaxNum').textContent = state.maxNumbers;
+      document.getElementById('maxNumbersInput').value = state.maxNumbers;
+      document.getElementById('numbersPerUserInput').value = perUser;
+
+      // Lista de participantes
+      const list = document.getElementById('adminUsersList');
+      if (state.users.length === 0) {
+        list.innerHTML = `<p class="text-xs opacity-60 text-center py-8">No hay participantes registrados. Agrega algunos a la izquierda.</p>`;
+      } else {
+        list.innerHTML = state.users.map(u => {
+          const count = (u.numbers || []).length;
+          const badge = count >= perUser
+            ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">Listo ${count}/${perUser}</span>`
+            : count > 0
+            ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-400/30">${count}/${perUser}</span>`
+            : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-400/30">Falta</span>`;
+          const numsHtml = count > 0
+            ? u.numbers.map(n => `<span class="inline-flex items-center justify-center w-6 h-6 rounded-full text-[11px] font-bold bg-white/15 border border-white/20">${n}</span>`).join('')
+            : `<span class="text-[11px] opacity-50">Sin números aún</span>`;
+          return `
+            <div class="p-3 rounded-2xl bg-black/25 border border-white/10 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-2">
+                  <strong class="text-sm">${u.name}</strong>
+                  ${badge}
+                </div>
+                <div class="flex flex-wrap gap-1 mt-1.5">${numsHtml}</div>
+              </div>
+              <button data-delete-user="${u.id}" class="delete-user-btn px-2.5 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/40 text-rose-300 text-xs transition" title="Eliminar usuario">
+                <i class="fa-solid fa-trash"></i>
+              </button>
+            </div>
+          `;
+        }).join('');
+        list.querySelectorAll('.delete-user-btn').forEach(btn => {
+          btn.onclick = () => {
+            const uid = btn.dataset.deleteUser;
+            state.users = state.users.filter(u => u.id !== uid);
+            saveState();
+            showToast("Participante eliminado.", "info");
+          };
+        });
+      }
+
+      // Modo de sorteo, sugerencia y control manual
+      document.querySelectorAll('.raffle-mode-btn').forEach(btn => {
+        const active = btn.dataset.mode === state.raffleMode;
+        btn.className = `raffle-mode-btn px-2.5 py-2 rounded-xl text-[11px] font-bold border transition ${
+          active ? 'bg-amber-400 text-slate-950 border-amber-300 shadow' : 'bg-white/5 text-white/80 border-white/15 hover:bg-white/15'
+        }`;
+      });
+      const modeHintEl = document.getElementById('raffleModeHint');
+      if (modeHintEl) {
+        modeHintEl.textContent = (RAFFLE_MODE_META[state.raffleMode] || RAFFLE_MODE_META['1w1d']).hint;
+      }
+
+      document.querySelectorAll('.manual-override-btn').forEach(btn => {
+        const active = btn.dataset.override === (state.manualNextTurn || 'auto');
+        let activeCls = 'bg-sky-400 text-slate-950 border-sky-300 shadow';
+        if (btn.dataset.override === 'winner') activeCls = 'bg-emerald-400 text-slate-950 border-emerald-300 shadow';
+        if (btn.dataset.override === 'discard') activeCls = 'bg-rose-500 text-white border-rose-300 shadow';
+        btn.className = `manual-override-btn px-2 py-2 rounded-xl text-xs font-bold border transition ${
+          active ? activeCls : 'bg-white/5 text-white/80 border-white/15 hover:bg-white/15'
+        }`;
+      });
+
+      const turn = getNextTurnType();
+      const nextEl = document.getElementById('nextTurnIndicator');
+      nextEl.textContent = `Próximo giro: ${turn.label}`;
+      nextEl.className = turn.type === 'winner'
+        ? "mb-4 py-3 px-4 rounded-2xl font-display font-extrabold text-sm sm:text-base border bg-emerald-500/20 border-emerald-400/40 text-emerald-200"
+        : "mb-4 py-3 px-4 rounded-2xl font-display font-extrabold text-sm sm:text-base border bg-rose-500/20 border-rose-400/40 text-rose-200";
+
+      const drawnSet = getDrawnNumbersSet();
+      document.getElementById('adminAvailableNumbersCount').textContent = Math.max(0, state.maxNumbers - drawnSet.size);
+      document.getElementById('drawnCountBadge').textContent = state.history.length;
+
+      // Bloqueo del sorteo del admin hasta que TODOS tengan sus números completos
+      const lockBanner = document.getElementById('adminRaffleLockBanner');
+      const lockText = document.getElementById('adminRaffleLockText');
+      const incompleteCount = total - ready;
+      const isLockedByUsers = total === 0 || incompleteCount > 0;
+      if (isLockedByUsers) {
+        lockBanner.classList.remove('hidden');
+        lockText.textContent = total === 0
+          ? "Agrega al menos un participante para poder iniciar el sorteo."
+          : `Sorteo bloqueado: faltan ${incompleteCount} participante(s) por completar sus ${perUser} números.`;
+      } else {
+        lockBanner.classList.add('hidden');
+      }
+
+      document.getElementById('adminSpinBtn').disabled = isAdminSpinning || isLockedByUsers || drawnSet.size >= state.maxNumbers;
+
+      drawWheel('adminWheelCanvas', state.maxNumbers, adminWheelAngle, drawnSet);
+
+      // Historial
+      const histEl = document.getElementById('raffleHistoryList');
+      if (state.history.length === 0) {
+        histEl.innerHTML = `<p class="text-xs opacity-60 text-center py-8">Aún no se ha girado la ruleta oficial.</p>`;
+      } else {
+        histEl.innerHTML = state.history.map(h => `
+          <div class="p-3 rounded-2xl border flex items-center justify-between gap-2 ${
+            h.type === 'winner'
+              ? 'bg-emerald-500/15 border-emerald-400/35'
+              : 'bg-rose-500/10 border-rose-400/25'
+          }">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl flex items-center justify-center font-display font-black text-lg ${
+                h.type === 'winner' ? 'bg-amber-400 text-slate-950' : 'bg-rose-500/30 text-rose-200'
+              }">${h.number}</div>
+              <div>
+                <p class="text-xs font-bold">${h.type === 'winner' ? '🏆 Ganador' : '❌ Descartado'}</p>
+                <p class="text-[11px] opacity-75">${h.owner ? h.owner : 'Sin dueño asignado'}</p>
+              </div>
+            </div>
+            <span class="text-[10px] opacity-60">${h.timestamp || ''}</span>
+          </div>
+        `).join('');
+      }
+
+      // Temas
+      const themesGrid = document.getElementById('themesGrid');
+      themesGrid.innerHTML = Object.values(THEMES).map(t => {
+        const isActive = state.theme === t.id;
+        return `
+          <button data-theme-id="${t.id}" class="theme-card-btn text-left p-4 rounded-2xl border transition ${
+            isActive ? 'ring-2 ring-amber-400 bg-white/15 border-amber-300' : 'bg-black/25 border-white/15 hover:bg-white/10'
+          }">
+            <div class="h-14 rounded-xl mb-3 flex items-center justify-center text-3xl shadow-inner" style="background: ${t.vars['--bg-gradient']};">
+              ${t.icon}
+            </div>
+            <div class="flex items-center justify-between">
+              <h4 class="font-display font-bold text-base">${t.name}</h4>
+              ${isActive ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 font-bold">Activo</span>` : ''}
+            </div>
+            <p class="text-xs opacity-70 mt-1">${t.desc}</p>
+          </button>
+        `;
+      }).join('');
+      themesGrid.querySelectorAll('.theme-card-btn').forEach(btn => {
+        btn.onclick = () => {
+          state.theme = btn.dataset.themeId;
+          saveState();
+          showToast(`Tema cambiado a ${THEMES[state.theme].name}`, "success");
+        };
+      });
+    }
+
+    function showView(name) {
+      document.getElementById('loginView').classList.toggle('hidden', name !== 'login');
+      document.getElementById('participantView').classList.toggle('hidden', name !== 'participant');
+      document.getElementById('adminView').classList.toggle('hidden', name !== 'admin');
+      if (name === 'participant' || name === 'admin') {
+        setTimeout(() => renderAll(), 40);
+      }
+    }
+
+    /* =====================================================================
+       EVENT LISTENERS
+    ===================================================================== */
+    document.getElementById('toggleSoundBtn').onclick = () => {
+      soundEnabled = !soundEnabled;
+      document.getElementById('soundIcon').className = soundEnabled ? 'fa-solid fa-volume-high' : 'fa-solid fa-volume-xmark opacity-50';
+      showToast(soundEnabled ? "Sonido activado" : "Sonido silenciado", "info");
+    };
+
+    document.getElementById('enterParticipantBtn').onclick = () => {
+      const selId = document.getElementById('participantSelect').value;
+      const typedName = document.getElementById('participantInput').value.trim().toLowerCase();
+      let user = null;
+      if (selId) user = state.users.find(u => u.id === selId);
+      if (!user && typedName) user = state.users.find(u => u.name.toLowerCase() === typedName);
+      if (!user) {
+        showToast("Usuario no encontrado. Pide al Admin que te registre.", "warning");
+        return;
+      }
+      currentUserId = user.id;
+      showView('participant');
+    };
+
+    document.getElementById('logoutParticipantBtn').onclick = () => {
+      currentUserId = null;
+      userWheelExpandedWhenDone = false;
+      showView('login');
+    };
+
+    document.getElementById('toggleUserWheelBtn').onclick = () => {
+      userWheelExpandedWhenDone = !userWheelExpandedWhenDone;
+      renderAll();
+    };
+
+    document.getElementById('userSpinBtn').onclick = () => spinUserWheel(false);
+    document.getElementById('downloadTicketBtn').onclick = downloadUserTicket;
+
+    // Admin Modal
+    document.getElementById('openAdminBtn').onclick = () => {
+      document.getElementById('adminPassInput').value = '';
+      document.getElementById('adminPassError').classList.add('hidden');
+      document.getElementById('adminLoginModal').classList.remove('hidden');
+    };
+    document.getElementById('cancelAdminLoginBtn').onclick = () => {
+      document.getElementById('adminLoginModal').classList.add('hidden');
+    };
+    document.getElementById('confirmAdminLoginBtn').onclick = () => {
+      const pass = document.getElementById('adminPassInput').value;
+      if (pass === state.adminPassword) {
+        document.getElementById('adminLoginModal').classList.add('hidden');
+        showView('admin');
+      } else {
+        document.getElementById('adminPassError').classList.remove('hidden');
+      }
+    };
+    document.getElementById('adminPassInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') document.getElementById('confirmAdminLoginBtn').click();
+    });
+
+    document.getElementById('exitAdminBtn').onclick = () => showView(currentUserId ? 'participant' : 'login');
+
+    // Pestañas Admin
+    document.querySelectorAll('.admin-tab-btn').forEach(btn => {
+      btn.onclick = () => {
+        const target = btn.dataset.adminTab;
+        document.querySelectorAll('.admin-tab-btn').forEach(b => {
+          const active = b === btn;
+          b.className = active
+            ? "admin-tab-btn px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition btn-accent"
+            : "admin-tab-btn px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition bg-white/10 hover:bg-white/20 border border-white/15";
+        });
+        document.getElementById('adminTabMonitor').classList.toggle('hidden', target !== 'monitor');
+        document.getElementById('adminTabRaffle').classList.toggle('hidden', target !== 'raffle');
+        document.getElementById('adminTabThemes').classList.toggle('hidden', target !== 'themes');
+        document.getElementById('adminTabSettings').classList.toggle('hidden', target !== 'settings');
+        if (target === 'raffle') setTimeout(() => drawWheel('adminWheelCanvas', state.maxNumbers, adminWheelAngle, getDrawnNumbersSet()), 30);
+      };
+    });
+
+    // Agregar usuarios
+    document.getElementById('addUsersBtn').onclick = () => {
+      const raw = document.getElementById('bulkUsersInput').value;
+      const lines = raw.split('\n').map(l => l.trim()).filter(Boolean);
+      if (lines.length === 0) {
+        showToast("Escribe al menos un nombre.", "warning");
+        return;
+      }
+      let added = 0;
+      lines.forEach(name => {
+        const exists = state.users.some(u => u.name.toLowerCase() === name.toLowerCase());
+        if (!exists) {
+          state.users.push({
+            id: 'u_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+            name,
+            numbers: []
+          });
+          added++;
+        }
+      });
+      document.getElementById('bulkUsersInput').value = '';
+      saveState();
+      showToast(`Se agregaron ${added} participante(s).`, "success");
+    };
+
+    document.getElementById('exportReportBtn').onclick = exportCSVReport;
+
+    // Modos de sorteo en tiempo real
+    document.querySelectorAll('.raffle-mode-btn').forEach(btn => {
+      btn.onclick = () => {
+        state.raffleMode = btn.dataset.mode;
+        state.turnIndex = 0;
+        state.manualNextTurn = 'auto';
+        saveState();
+        showToast("Lógica de sorteo actualizada", "success");
+      };
+    });
+
+    // Override manual del próximo giro
+    document.querySelectorAll('.manual-override-btn').forEach(btn => {
+      btn.onclick = () => {
+        state.manualNextTurn = btn.dataset.override;
+        saveState();
+        const msg = state.manualNextTurn === 'winner'
+          ? "Próximo giro forzado a 🏆 GANADOR"
+          : state.manualNextTurn === 'discard'
+          ? "Próximo giro forzado a ❌ DESCARTADO"
+          : "Próximo giro en modo Automático";
+        showToast(msg, "info");
+      };
+    });
+
+    document.getElementById('adminSpinBtn').onclick = spinAdminWheel;
+    document.getElementById('closeResultModalBtn').onclick = () => {
+      document.getElementById('resultModal').classList.add('hidden');
+    };
+
+    // Reseteos
+    document.getElementById('applyMaxNumbersBtn').onclick = () => {
+      const val = parseInt(document.getElementById('maxNumbersInput').value, 10);
+      if (isNaN(val) || val < 10 || val > 200) {
+        showToast("Ingresa un rango válido entre 10 y 200.", "warning");
+        return;
+      }
+      state.maxNumbers = val;
+      saveState();
+      showToast(`Rango actualizado: 1 al ${val}`, "success");
+    };
+
+    document.getElementById('applyNumbersPerUserBtn').onclick = () => {
+      const val = parseInt(document.getElementById('numbersPerUserInput').value, 10);
+      if (isNaN(val) || val < 1 || val > 15) {
+        showToast("Ingresa una cantidad válida entre 1 y 15.", "warning");
+        return;
+      }
+      state.numbersPerUser = val;
+      saveState();
+      showToast(`Ahora cada participante seleccionará ${val} número(s).`, "success");
+    };
+
+    document.getElementById('resetUsersBtn').onclick = () => {
+      openConfirm(
+        "Resetear todos los usuarios",
+        "Se eliminarán todos los participantes registrados y sus números asignados. ¿Continuar?",
+        () => {
+          state.users = [];
+          saveState();
+          showToast("Usuarios reseteados.", "success");
+        }
+      );
+    };
+
+    document.getElementById('resetHistoryBtn').onclick = () => {
+      openConfirm(
+        "Resetear números aparecidos",
+        "Se borrarán todos los números ganadores y descartados de la ruleta oficial, pero los usuarios conservarán sus 5 números.",
+        () => {
+          state.history = [];
+          state.turnIndex = 0;
+          saveState();
+          showToast("Historial de sorteo limpiado.", "success");
+        }
+      );
+    };
+
+    // Cambiar contraseña Admin
+    document.getElementById('changeAdminPassBtn').onclick = () => {
+      const p1 = document.getElementById('newAdminPassInput').value.trim();
+      const p2 = document.getElementById('confirmAdminPassInput').value.trim();
+      if (p1.length < 3) {
+        showToast("La contraseña debe tener al menos 3 caracteres.", "warning");
+        return;
+      }
+      if (p1 !== p2) {
+        showToast("Las contraseñas no coinciden.", "error");
+        return;
+      }
+      state.adminPassword = p1;
+      document.getElementById('newAdminPassInput').value = '';
+      document.getElementById('confirmAdminPassInput').value = '';
+      saveState();
+      showToast("Contraseña de administrador actualizada.", "success");
+    };
+
+    // Confirm Modal
+    document.getElementById('confirmCancelBtn').onclick = () => {
+      document.getElementById('confirmModal').classList.add('hidden');
+      confirmCallback = null;
+    };
+    document.getElementById('confirmOkBtn').onclick = () => {
+      document.getElementById('confirmModal').classList.add('hidden');
+      if (confirmCallback) confirmCallback();
+      confirmCallback = null;
+    };
+
+    // Redibujar en resize
+    window.addEventListener('resize', () => {
+      if (!document.getElementById('participantView').classList.contains('hidden')) {
+        drawWheel('userWheelCanvas', state.maxNumbers, userWheelAngle, getTakenUserNumbers());
+      }
+      if (!document.getElementById('adminView').classList.contains('hidden')) {
+        drawWheel('adminWheelCanvas', state.maxNumbers, adminWheelAngle, getDrawnNumbersSet());
+      }
+    });
+
+    // Inicio
+    renderAll();
+    initFirebase();
+  </script>
+</body>
+</html>
