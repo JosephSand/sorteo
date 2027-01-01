@@ -641,26 +641,16 @@
                 Limpiar
               </button>
             </div>
-          </div>
 
-          <!-- Contraseña + Estado de Firebase -->
-          <div class="space-y-6">
-            <div class="glass-card rounded-3xl p-6 space-y-4">
-              <h3 class="font-display font-bold text-xl"><i class="fa-solid fa-key mr-2 text-amber-400"></i> Cambiar Contraseña Admin</h3>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <input id="newAdminPassInput" type="password" placeholder="Nueva contraseña" class="px-3.5 py-2.5 rounded-xl bg-black/30 border border-white/20 text-sm text-white focus:outline-none focus:ring-2 focus:ring-amber-400" />
-                <input id="confirmAdminPassInput" type="password" placeholder="Confirmar contraseña" class="px-3.5 py-2.5 rounded-xl bg-black/30 border border-white/20 text-sm text-white focus:outline-none focus:ring-2 focus:ring-amber-400" />
+            <!-- 4. Reiniciar sorteo (liberar números exclusivos y mantener usuarios) -->
+            <div class="p-4 rounded-2xl bg-sky-500/10 border border-sky-400/30 flex items-center justify-between gap-3">
+              <div>
+                <h4 class="font-bold text-sm text-sky-200">4. Liberar números exclusivos (reiniciar sorteo)</h4>
+                <p class="text-xs opacity-75">Borra los números asignados a cada usuario y el historial, pero mantiene la lista de participantes.</p>
               </div>
-              <button id="changeAdminPassBtn" type="button" class="w-full btn-accent font-bold text-sm py-2.5 rounded-xl">
-                Guardar Nueva Contraseña
+              <button id="resetUserNumbersBtn" type="button" class="px-4 py-2.5 rounded-xl bg-sky-400 hover:bg-sky-500 text-slate-950 text-xs font-bold whitespace-nowrap transition">
+                Reiniciar
               </button>
-            </div>
-
-            <div class="glass-card rounded-3xl p-6 space-y-3">
-              <h3 class="font-display font-bold text-xl"><i class="fa-solid fa-cloud mr-2 text-sky-400"></i> Estado de Firebase Cloud</h3>
-              <p id="adminCloudDetail" class="text-xs opacity-80 leading-relaxed">
-                Actualmente funcionando en <strong>Modo Local</strong> (datos guardados solo en este navegador). Para sincronizar en tiempo real con todos los dispositivos en GitHub Pages, pega tus credenciales en el objeto <code>firebaseConfig</code> al inicio del script.
-              </p>
             </div>
           </div>
         </div>
@@ -758,13 +748,13 @@
        };
     ===================================================================== */
     const firebaseConfig = {
-  apiKey: "AIzaSyC08NgZuGv8gYTS0StvjxAVH7cYiN6Ee_E",
-  authDomain: "sorteo-pro-b50ff.firebaseapp.com",
-  projectId: "sorteo-pro-b50ff",
-  storageBucket: "sorteo-pro-b50ff.firebasestorage.app",
-  messagingSenderId: "786082411160",
-  appId: "1:786082411160:web:72dd6c785229ab022a56ed",
-  measurementId: "G-L5F7PDZDPE"
+      apiKey: "AIzaSyC08NgZuGv8gYTS0StvjxAVH7cYiN6Ee_E",
+      authDomain: "sorteo-pro-b50ff.firebaseapp.com",
+      projectId: "sorteo-pro-b50ff",
+      storageBucket: "sorteo-pro-b50ff.firebasestorage.app",
+      messagingSenderId: "786082411160",
+      appId: "1:786082411160:web:72dd6c785229ab022a56ed",
+      measurementId: "G-L5F7PDZDPE"
     };
 
     // Detecta automáticamente si hay entorno de nube o config válida
@@ -2182,23 +2172,20 @@
       );
     };
 
-    // Cambiar contraseña Admin
-    document.getElementById('changeAdminPassBtn').onclick = () => {
-      const p1 = document.getElementById('newAdminPassInput').value.trim();
-      const p2 = document.getElementById('confirmAdminPassInput').value.trim();
-      if (p1.length < 3) {
-        showToast("La contraseña debe tener al menos 3 caracteres.", "warning");
-        return;
-      }
-      if (p1 !== p2) {
-        showToast("Las contraseñas no coinciden.", "error");
-        return;
-      }
-      state.adminPassword = p1;
-      document.getElementById('newAdminPassInput').value = '';
-      document.getElementById('confirmAdminPassInput').value = '';
-      saveState();
-      showToast("Contraseña de administrador actualizada.", "success");
+    document.getElementById('resetUserNumbersBtn').onclick = () => {
+      openConfirm(
+        "Reiniciar sorteo y liberar números",
+        "Se borrarán los números exclusivos de todos los participantes y el historial del sorteo, pero los usuarios seguirán registrados para volver a girar.",
+        () => {
+          state.users = state.users.map(u => ({ ...u, numbers: [] }));
+          state.history = [];
+          state.turnIndex = 0;
+          state.manualNextTurn = 'auto';
+          userWheelExpandedWhenDone = false;
+          saveState();
+          showToast("Sorteo reiniciado: todos los números fueron liberados.", "success");
+        }
+      );
     };
 
     // Confirm Modal
